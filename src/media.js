@@ -37,14 +37,15 @@ const clean = (text, length = 120) =>
     .trim()
     .slice(0, length);
 
-function kindOf(bytes, type) {
+/** Goes by the bytes: many servers give videos a wrong content type. */
+function kindOf(bytes) {
   const text = bytes.subarray(0, 2048).toString("utf8");
   if (isPlaylist(text)) return "playlist";
   if (bytes.length > 12 && /^(ftyp|moov|styp|mdat|free|skip|wide)$/.test(bytes.toString("latin1", 4, 8))) return "mp4";
   if (bytes.length > 4 && bytes.readUInt32BE(0) === 0x1a45dfa3) return "mkv";
   for (const at of [0, 4])
     if (bytes.length > at + 377 && bytes[at] === 0x47 && bytes[at + 188 + (at ? 4 : 0)] === 0x47) return "ts";
-  if (/^\s*(<!doctype|<html|<\?xml|<mpd|\{|\[)/i.test(text) || /^(text\/html|application\/json)/i.test(type ?? "")) return "text";
+  if (/^\s*(<!doctype|<html|<\?xml|<mpd|\{|\[)/i.test(text)) return "text";
   return "other";
 }
 
@@ -127,7 +128,7 @@ export async function createMedia({ config, upstream, log = console }) {
     if (!bytes.length) throw new MediaError("The video's server sent nothing.");
     const total = Number(/\/(\d+)$/.exec(first.headers["content-range"] ?? "")?.[1] ?? 0);
     const size = first.status === 206 ? total : 0;
-    const kind = kindOf(bytes, first.headers["content-type"]);
+    const kind = kindOf(bytes);
 
     const session = {
       id: randomBytes(16).toString("hex"),

@@ -174,7 +174,7 @@ export async function createApp(config, { log = console, resolve } = {}) {
 
     const session = sessionOf(request);
     if (!session) {
-      if (path === "/" || !/\.\w+$/.test(path)) return response.writeHead(302, { location: "/login", "cache-control": "no-store" }).end();
+      if (!path.startsWith("/media/") && !/\.\w+$/.test(path)) return response.writeHead(302, { location: "/login", "cache-control": "no-store" }).end();
       throw new HttpError(401, "Sign in first.");
     }
     if (OWN_PAGES.has(path)) return pages.serve(request, response, OWN_PAGES.get(path), { "content-security-policy": PAGE_POLICY });

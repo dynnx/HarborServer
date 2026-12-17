@@ -89,24 +89,30 @@ export async function openStore(data, { now = Date.now, log = console } = {}) {
   // One write at a time for each name, and only the newest of the ones that wait.
   const waiting = new Map();
   function save(name) {
-    const queued = waiting.get(name);
-    if (queued?.next) return queued.next;
-    const run = (async () => {
-      await queued?.now.catch(() => {});
-      const mine = waiting.get(name);
-      mine.now = run;
-      mine.next = null;
-      const item = items.get(name);
-      const file = fileFor(name);
-      try {
-        await writeSafe(join(folder, file), seal(key, file, { n: name, r: item.rev, t: item.at, v: item.value }));
-      } finally {
-        if (!mine.next) waiting.delete(name);
-      }
-    })();
-    if (queued) queued.next = run;
-    else waiting.set(name, { now: run, next: null });
-    return run;
+    const spot = waiting.get(name);
+    if (!spot) {
+      const fresh = { now: null, next: null };
+      waiting.set(name, fresh);
+      return (fresh.now = put(name, fresh));
+    }
+    spot.next ??= spot.now
+      .catch(() => {})
+      .then(() => {
+        spot.now = spot.next;
+        spot.next = null;
+        return put(name, spot);
+      });
+    return spot.next;
+  }
+
+  async function put(name, spot) {
+    const item = items.get(name);
+    const file = fileFor(name);
+    try {
+      await writeSafe(join(folder, file), seal(key, file, { n: name, r: item.rev, t: item.at, v: item.value }));
+    } finally {
+      if (!spot.next) waiting.delete(name);
+    }
   }
 
   /**
