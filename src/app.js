@@ -1,0 +1,242 @@
+import { createHash } from "node:crypto";
+import http from "node:http";
+import { once } from "node:events";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { ROOT } from "./config.js";
+import { AuthError, openAuth } from "./auth.js";
+import { makeFolder } from "./files.js";
+import { createGuard } from "./guard.js";
+import { clientAddress, cookie, hostAllowed, HttpError, isSecure, readJson, sameSite, send } from "./http.js";
+import { createMedia, MediaError } from "./media.js";
+import { createSocket } from "./socket.js";
+import { openFolder, scriptHashes } from "./static.js";
+import { LimitError, openStore } from "./store.js";
+import { createUpstream } from "./upstream.js";
+
+const COOKIE = "harbor_session";
+/** These can be opened without a password: the sign-in page and what it shows. */
+const OPEN_PAGES = new Map([
+  ["/login", "/login.html"],
+  ["/pages.css", "/pages.css"],
+  ["/login.js", "/login.js"],
+  ["/icon.png", "/icon.png"],
+]);
+const OWN_PAGES = new Map([
+  ["/server", "/server.html"],
+  ["/server.js", "/server.js"],
+]);
+
+const COMMON = {
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+  "referrer-policy": "no-referrer",
+  "cross-origin-opener-policy": "same-origin-allow-popups",
+  "cross-origin-resource-policy": "same-origin",
+  "x-robots-tag": "noindex, nofollow",
+};
+const PAGE_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
+
+function appPolicy(html) {
+  return [
+    "default-src 'self'",
+    // No 'unsafe-eval': text that arrives from other sites can never become code in this page.
+    `script-src 'self' 'wasm-unsafe-eval' https://www.youtube.com ${scriptHashes(html).join(" ")}`,
+    "worker-src 'self' blob:",
+    "style-src 'self' 'unsafe-inline' https:",
+    "font-src 'self' data: blob: https:",
+    "img-src 'self' data: blob: http: https:",
+    "media-src 'self' data: blob: http: https:",
+    "connect-src 'self' data: blob: https: wss: ws:",
+    "frame-src https: blob: data:",
+    "manifest-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self' https:",
+    "frame-ancestors 'none'",
+  ].join("; ");
+}
+/** Add-ons from other people run in a worker that may compute and nothing else: no network at all. */
+const PLUGIN_POLICY = "default-src 'none'; script-src 'unsafe-eval'";
+
+export async function createApp(config, { log = console, resolve } = {}) {
+  await makeFolder(config.data);
+  const store = await openStore(config.data, { log });
+  const auth = await openAuth(config.data, { password: config.password });
+  const guard = createGuard({ allow: config.allowHosts, resolve });
+  const upstream = createUpstream(guard);
+  const media = await createMedia({ config, upstream, log });
+  const socket = createSocket({ upstream, store, auth });
+  const web = await openFolder(config.web);
+  const pages = await openFolder(join(ROOT, "pages"));
+  const { version } = JSON.parse(await readFile(join(ROOT, "package.json"), "utf8"));
+  const policy = web.has("/index.html") ? appPolicy((await web.read("/index.html")).toString("utf8")) : "";
+
+  const sessionOf = (request) => auth.session(cookie(request, COOKIE));
+  const ticketFor = (session) => createHash("sha256").update(`socket ${session.id}`).digest("base64url");
+  const sessionCookie = (request, token) =>
+    `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${token ? auth.sessionSeconds : 0}${isSecure(request, config.trustProxy) ? "; Secure" : ""}`;
+
+  function check(request) {
+    if (!hostAllowed(request.headers.host, config.hosts))
+      throw new HttpError(421, "This server does not know that name. Add it to HARBOR_HOSTS.");
+    if (!sameSite(request) && !(request.method === "GET" && request.headers["sec-fetch-mode"] === "navigate"))
+      throw new HttpError(403, "That request came from another site.");
+  }
+
+  async function api(request, response, path) {
+    const ip = clientAddress(request, config.trustProxy);
+    const { method } = request;
+    if (path === "/api/session" && method === "GET") {
+      const state = auth.needsSetup ? "setup" : sessionOf(request) ? "in" : "out";
+      return send(response, 200, { state });
+    }
+    // Another site can't add this header without asking first, and it is never told yes.
+    if (request.headers["x-harbor"] !== "1") throw new HttpError(403, "That request did not come from Harbor.");
+    if (path === "/api/setup" && method === "POST") {
+      const { code, password } = await readJson(request, 8192);
+      return send(response, 200, { ok: true }, { "set-cookie": sessionCookie(request, await auth.setup(ip, code, password)) });
+    }
+    if (path === "/api/login" && method === "POST") {
+      const { password } = await readJson(request, 8192);
+      return send(response, 200, { ok: true }, { "set-cookie": sessionCookie(request, await auth.login(ip, password)) });
+    }
+
+    const session = sessionOf(request);
+    if (!session) throw new HttpError(401, "Sign in first.");
+    const renew = session.renewed ? { "set-cookie": sessionCookie(request, cookie(request, COOKIE)) } : {};
+    switch (`${method} ${path}`) {
+      case "GET /api/state":
+        return send(response, 200, { rev: store.rev, items: store.all(), ticket: ticketFor(session), version, ffmpeg: media.hasFfmpeg }, renew);
+      case "POST /api/store": {
+        const { from, writes } = await readJson(request, 64 * 1024 * 1024);
+        if (!Array.isArray(writes) || writes.length > 2000) throw new HttpError(400, "Nothing to save.");
+        const results = await Promise.all(
+          writes.map(async (w) => {
+            if (!Number.isInteger(w?.base)) return { error: "No revision." };
+            return store.write(w.name, w.value, w.base, String(from ?? "")).catch((error) => {
+              if (!(error instanceof LimitError)) log.error(`Saving failed: ${error.code ?? error.name}`);
+              return { error: error instanceof LimitError ? error.message : "The server could not save this." };
+            });
+          }),
+        );
+        return send(response, 200, { results });
+      }
+      case "POST /api/media":
+        return send(response, 200, await media.open(await readJson(request, 64 * 1024), session.id));
+      case "POST /api/media/end":
+        await media.end(String((await readJson(request, 1024)).id), session.id);
+        return send(response, 200, { ok: true });
+      case "GET /api/status":
+        return send(response, 200, {
+          version,
+          ffmpeg: media.hasFfmpeg,
+          fixedPassword: auth.fixedPassword,
+          saved: Object.keys(store.all()).length,
+          ...media.stats(),
+        });
+      case "POST /api/logout":
+        await auth.logout(session.id);
+        socket.drop(session.id);
+        await media.endAll(session.id);
+        return send(response, 200, { ok: true }, { "set-cookie": sessionCookie(request, "") });
+      case "POST /api/logout-all":
+        await auth.logoutAll();
+        socket.drop();
+        await media.endAll();
+        return send(response, 200, { ok: true }, { "set-cookie": sessionCookie(request, "") });
+      case "POST /api/password": {
+        const { old, password } = await readJson(request, 8192);
+        const token = await auth.changePassword(ip, old, password);
+        socket.drop();
+        await media.endAll();
+        return send(response, 200, { ok: true }, { "set-cookie": sessionCookie(request, token) });
+      }
+      default:
+        throw new HttpError(404, "Not found.");
+    }
+  }
+
+  async function handle(request, response) {
+    for (const [name, value] of Object.entries(COMMON)) response.setHeader(name, value);
+    const at = request.url.indexOf("?");
+    let path;
+    try {
+      path = decodeURIComponent(at < 0 ? request.url : request.url.slice(0, at));
+    } catch {
+      throw new HttpError(400, "That address is not valid.");
+    }
+    if (path === "/health") return send(response, 200, { ok: true });
+    check(request);
+    if (path.startsWith("/api/")) return api(request, response, path);
+    if (request.method !== "GET" && request.method !== "HEAD") throw new HttpError(405, "Not allowed.");
+    if (OPEN_PAGES.has(path)) return pages.serve(request, response, OPEN_PAGES.get(path), { "content-security-policy": PAGE_POLICY });
+
+    const session = sessionOf(request);
+    if (!session) {
+      if (path === "/" || !/\.\w+$/.test(path)) return response.writeHead(302, { location: "/login", "cache-control": "no-store" }).end();
+      throw new HttpError(401, "Sign in first.");
+    }
+    if (OWN_PAGES.has(path)) return pages.serve(request, response, OWN_PAGES.get(path), { "content-security-policy": PAGE_POLICY });
+    const video = /^\/media\/([0-9a-f]{32})\/(.+)$/.exec(path);
+    if (video) return media.handle(request, response, video[1], video[2], new URLSearchParams(at < 0 ? "" : request.url.slice(at + 1)), session.id);
+    if (path === "/plugin-worker.js" && web.has(path)) return web.serve(request, response, path, { "content-security-policy": PLUGIN_POLICY });
+    if (web.has(path) && path !== "/index.html") return web.serve(request, response, path);
+    // The app has its own addresses, so anything that does not look like a file opens the app.
+    if (!web.has("/index.html")) throw new HttpError(503, "The web app is missing from this copy of Harbor Server.");
+    if (/\.\w{1,8}$/.test(path) && path !== "/index.html") throw new HttpError(404, "Not found.");
+    return web.serve(request, response, "/index.html", {
+      "content-security-policy": policy,
+      ...(session.renewed ? { "set-cookie": sessionCookie(request, cookie(request, COOKIE)) } : {}),
+    });
+  }
+
+  const server = http.createServer({ maxHeaderSize: 64 * 1024 }, (request, response) => {
+    handle(request, response).catch((error) => {
+      const known = error instanceof HttpError || error instanceof AuthError || error instanceof MediaError;
+      if (!known && !response.destroyed) log.error(`${request.method} failed: ${error.code ?? error.name}`);
+      if (response.headersSent) return response.destroy();
+      if (response.destroyed) return;
+      const status = known ? error.status : 500;
+      const headers = error.wait ? { "retry-after": String(error.wait) } : (error.headers ?? {});
+      send(response, status === 499 ? 503 : status, { error: known ? error.message : "Something went wrong on the server." }, headers);
+      request.resume();
+    });
+  });
+  server.requestTimeout = 120_000;
+
+  server.on("upgrade", (request, stream, head) => {
+    stream.on("error", () => {});
+    const refuse = (status) => stream.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+    const session = sessionOf(request);
+    const url = new URL(request.url, "http://server");
+    if (url.pathname !== "/api/socket" || !request.headers.origin || !sameSite(request) || !hostAllowed(request.headers.host, config.hosts))
+      return refuse("403 Forbidden");
+    if (!session) return refuse("401 Unauthorized");
+    // The ticket is only given to a page that could read /api/state.
+    const offered = String(request.headers["sec-websocket-protocol"] ?? "").split(",").map((p) => p.trim());
+    if (offered[0] !== "harbor" || offered[1] !== ticketFor(session)) return refuse("403 Forbidden");
+    socket.upgrade(request, stream, head, session.id, url.searchParams.get("page") ?? "");
+  });
+
+  return {
+    auth,
+    store,
+    media,
+    version,
+    async listen() {
+      server.listen(config.port, config.host);
+      await once(server, "listening");
+      return server.address().port;
+    },
+    async close() {
+      socket.stop();
+      server.close();
+      server.closeAllConnections();
+      await media.stop();
+      upstream.close();
+      await store.settle();
+      await auth.settle();
+    },
+  };
+}

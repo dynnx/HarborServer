@@ -1,0 +1,135 @@
+// One WebSocket for each open page. It carries the app's calls to other sites, so they are not
+// slowed down by the browser's limit of six connections, and news about data that changed elsewhere.
+//
+// Page -> server: text {t:"cancel",id} | binary [length of header][header JSON][body]
+// Server -> page: text {t:"head"|"end"|"error"|"change"|"rev"...} | binary [id][bytes]
+import { WebSocketServer } from "ws";
+import { cleanResponseHeaders } from "./upstream.js";
+
+const MAX_AT_ONCE = 64;
+const MAX_WAITING = 2000;
+const MAX_ANSWER = 300 * 1024 * 1024;
+const MAX_TIME_MS = 15 * 60_000;
+
+export function createSocket({ upstream, store, auth }) {
+  const server = new WebSocketServer({ noServer: true, maxPayload: 34 * 1024 * 1024, perMessageDeflate: false });
+  const clients = new Set();
+
+  store.events.on("change", (change) => {
+    const text = JSON.stringify({ t: "change", name: change.name, rev: change.rev, value: change.value, from: change.from });
+    for (const client of clients) if (client.page !== change.from) client.ws.send(text, () => {});
+  });
+
+  function connect(ws, session, page) {
+    const client = { ws, session, page, alive: true };
+    clients.add(client);
+    const jobs = new Map();
+    const queue = [];
+    let active = 0;
+
+    const say = (value) =>
+      new Promise((resolve, reject) => ws.send(value, (error) => (error ? reject(error) : resolve())));
+
+    async function run(job) {
+      const { id, header, body, stop } = job;
+      const timer = setTimeout(() => stop.abort(), MAX_TIME_MS);
+      let answer;
+      try {
+        answer = await upstream.open(String(header.url), {
+          method: header.method,
+          headers: header.headers,
+          redirect: header.redirect,
+          body,
+          signal: stop.signal,
+        });
+        const headers = cleanResponseHeaders(answer.headers);
+        await say(JSON.stringify({ t: "head", id, status: answer.status, headers, url: answer.url }));
+        let size = 0;
+        const tag = Buffer.alloc(4);
+        tag.writeUInt32BE(id);
+        if (header.method !== "HEAD") {
+          for await (const chunk of answer.stream) {
+            size += chunk.length;
+            if (size > MAX_ANSWER) throw new Error("The answer is too big.");
+            // Waiting here is what slows the other site down when the browser is slow.
+            await say(Buffer.concat([tag, chunk]));
+          }
+        }
+        await say(JSON.stringify({ t: "end", id }));
+      } catch (error) {
+        if (!stop.signal.aborted || ws.readyState === ws.OPEN) {
+          const message = error.code === "EBLOCKED" ? error.message : "The site could not be reached.";
+          ws.send(JSON.stringify({ t: "error", id, message, blocked: error.code === "EBLOCKED" }), () => {});
+        }
+      } finally {
+        clearTimeout(timer);
+        answer?.close();
+        jobs.delete(id);
+      }
+    }
+
+    const next = () => {
+      while (active < MAX_AT_ONCE && queue.length) {
+        const job = queue.shift();
+        if (job.stop.signal.aborted) continue;
+        active += 1;
+        run(job).finally(() => {
+          active -= 1;
+          next();
+        });
+      }
+    };
+
+    ws.on("message", (data, binary) => {
+      try {
+        if (!binary) {
+          const message = JSON.parse(data.toString("utf8"));
+          if (message.t === "cancel") jobs.get(message.id)?.stop.abort();
+          return;
+        }
+        const length = data.readUInt32BE(0);
+        const header = JSON.parse(data.subarray(4, 4 + length).toString("utf8"));
+        const { id } = header;
+        if (!Number.isInteger(id) || id < 0 || id > 0xffffffff || jobs.has(id) || queue.length >= MAX_WAITING) return ws.close(1008);
+        const job = { id, header, body: data.subarray(4 + length), stop: new AbortController() };
+        jobs.set(id, job);
+        queue.push(job);
+        next();
+      } catch {
+        ws.close(1008);
+      }
+    });
+    ws.on("pong", () => (client.alive = true));
+    ws.on("error", () => {});
+    ws.on("close", () => {
+      clients.delete(client);
+      for (const job of jobs.values()) job.stop.abort();
+      queue.length = 0;
+    });
+    ws.send(JSON.stringify({ t: "hello", rev: store.rev }));
+  }
+
+  const heart = setInterval(() => {
+    for (const client of clients) {
+      if (!client.alive || !auth.alive(client.session)) client.ws.terminate();
+      client.alive = false;
+      client.ws.ping(() => {});
+    }
+  }, 30_000);
+  heart.unref();
+
+  return {
+    upgrade(request, socket, head, session, page) {
+      server.handleUpgrade(request, socket, head, (ws) => connect(ws, session, page));
+    },
+    /** Closes the pages of one session, or of all. */
+    drop(session) {
+      for (const client of clients) if (!session || client.session === session) client.ws.close(4401);
+    },
+    stop() {
+      clearInterval(heart);
+      for (const client of clients) client.ws.terminate();
+      server.close();
+    },
+  };
+}

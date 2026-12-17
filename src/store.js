@@ -98,8 +98,11 @@ export async function openStore(data, { now = Date.now, log = console } = {}) {
       mine.next = null;
       const item = items.get(name);
       const file = fileFor(name);
-      await writeSafe(join(folder, file), seal(key, file, { n: name, r: item.rev, t: item.at, v: item.value }));
-      if (waiting.get(name) === mine && !mine.next) waiting.delete(name);
+      try {
+        await writeSafe(join(folder, file), seal(key, file, { n: name, r: item.rev, t: item.at, v: item.value }));
+      } finally {
+        if (!mine.next) waiting.delete(name);
+      }
     })();
     if (queued) queued.next = run;
     else waiting.set(name, { now: run, next: null });
