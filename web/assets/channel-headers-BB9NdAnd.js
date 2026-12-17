@@ -1,0 +1,1 @@
+import{bR as n}from"./hub-runtime-DvhwKE3j.js";function i(t){const e={},r=t.attrs["vlcopt-user-agent"]||t.attrs["http-user-agent"]||n(t.id),o=t.attrs["vlcopt-referrer"]||t.attrs["http-referrer"],s=t.attrs["vlcopt-cookie"];return r&&(e["User-Agent"]=r),o&&(e.Referer=o),s&&(e.Cookie=s),Object.keys(e).length>0?e:void 0}export{i as h};

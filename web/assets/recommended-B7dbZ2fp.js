@@ -1,0 +1,1 @@
+const a="https://raw.githubusercontent.com/Seanime-contributions/Seanime-Providers/refs/heads/main/src/manga",i=[{id:"sx-dipland-mangafire",name:"MangaFire",pitch:"The largest catalogue, in several languages.",url:`${a}/mangafire/manifest.json`},{id:"sx-chikari",name:"Chikari",pitch:"Quick, with new chapters in English.",url:`${a}/chikari/manifest.json`}];export{i as R};

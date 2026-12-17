@@ -1,0 +1,1 @@
+import{r as u}from"./hub-runtime-DvhwKE3j.js";let t=null,r=0;const o=new Set;function s(e){window.clearTimeout(r),r=window.setTimeout(()=>{if(t?.key!==e.key){t=e;for(const n of o)n()}},t?140:0)}function c(){return u.useSyncExternalStore(e=>(o.add(e),()=>o.delete(e)),()=>t)}export{s as f,c as u};

@@ -1,0 +1,1 @@
+const s=[10,15,20,30,45,60],n=5,e=120,i=10;function o(t){return typeof t!="number"||!Number.isFinite(t)?i:Math.min(e,Math.max(n,Math.round(t)))}function a(t){return o(t)*1e3}function c(t){return t.status==="paused"||t.positionSec>0||t.videoWidth>0&&t.videoHeight>0}export{s as S,a,c as h,o as s};
