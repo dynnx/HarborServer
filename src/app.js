@@ -48,7 +48,7 @@ function appPolicy(html) {
     "img-src 'self' data: blob: http: https:",
     "media-src 'self' data: blob: http: https:",
     "connect-src 'self' data: blob: https: wss: ws:",
-    "frame-src https: blob: data:",
+    "frame-src 'self' https: blob: data:",
     "manifest-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
@@ -181,7 +181,8 @@ export async function createApp(config, { log = console, resolve } = {}) {
     const video = /^\/media\/([0-9a-f]{32})\/(.+)$/.exec(path);
     if (video) return media.handle(request, response, video[1], video[2], new URLSearchParams(at < 0 ? "" : request.url.slice(at + 1)), session.id);
     if (path === "/plugin-worker.js" && web.has(path)) return web.serve(request, response, path, { "content-security-policy": PLUGIN_POLICY });
-    if (web.has(path) && path !== "/index.html") return web.serve(request, response, path);
+    // The app shows some of its own files in a frame, so those may be framed, but only by the app.
+    if (web.has(path) && path !== "/index.html") return web.serve(request, response, path, { "x-frame-options": "SAMEORIGIN" });
     // The app has its own addresses, so anything that does not look like a file opens the app.
     if (!web.has("/index.html")) throw new HttpError(503, "The web app is missing from this copy of Harbor Server.");
     if (/\.\w{1,8}$/.test(path) && path !== "/index.html") throw new HttpError(404, "Not found.");

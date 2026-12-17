@@ -1,5 +1,6 @@
 // Turns "play this address" into something a browser can play: the file as it is, a live playlist
 // with its addresses rewritten, or small pieces made by ffmpeg while the person watches.
+import { once } from "node:events";
 import { randomBytes } from "node:crypto";
 import { access, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
@@ -156,7 +157,8 @@ export async function createMedia({ config, upstream, log = console }) {
   async function decide(session, kind, { live, caps, force }) {
     const path = (name) => `/media/${session.id}/${name}`;
     if (kind === "text") throw new MediaError("That address sent a web page, not a video.");
-    if (kind === "playlist") return { kind: "playlist", src: path(pieceFor(session.secret, session.source.url)) };
+    // The player goes by the name, and the packed address has none.
+    if (kind === "playlist") return { kind: "playlist", src: `${path(pieceFor(session.secret, session.source.url))}?list.m3u8` };
     if (kind === "ts" && (live || !session.size)) return { kind: "ts", src: path("live.ts") };
     const whole = { kind: "file", src: path("file") };
     session.type = kind === "mkv" ? "video/webm" : "video/mp4";
@@ -577,10 +579,7 @@ export async function createMedia({ config, upstream, log = console }) {
       for (;;) {
         const next = await iterator.next();
         if (next.done || signal.aborted) break;
-        if (!response.write(next.value)) await new Promise((go) => {
-          response.once("drain", go);
-          response.once("close", go);
-        });
+        if (!response.write(next.value)) await once(response, "drain", { signal }).catch(() => {});
       }
       return response.end();
     }
