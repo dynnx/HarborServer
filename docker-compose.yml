@@ -1,0 +1,29 @@
+services:
+  harbor:
+    build: .
+    image: harbor-server
+    container_name: harbor
+    restart: unless-stopped
+    init: true
+    ports:
+      - "8787:8787"
+    volumes:
+      - harbor-data:/data
+    environment:
+      # All of these can stay empty. The README says what they do.
+      HARBOR_PASSWORD: ${HARBOR_PASSWORD:-}
+      HARBOR_ALLOW_HOSTS: ${HARBOR_ALLOW_HOSTS:-}
+      HARBOR_HOSTS: ${HARBOR_HOSTS:-}
+      HARBOR_TRUST_PROXY: ${HARBOR_TRUST_PROXY:-}
+      HARBOR_MAX_STREAMS: ${HARBOR_MAX_STREAMS:-}
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  harbor-data:
+    name: harbor-data

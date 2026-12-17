@@ -18,9 +18,11 @@ const port = await app.listen();
 
 console.log(`\nHarbor Server ${app.version} is running.\n`);
 console.log(`  On this computer:  http://localhost:${port}`);
-for (const list of Object.values(networkInterfaces()))
-  for (const net of list ?? [])
-    if (net.family === "IPv4" && !net.internal) console.log(`  On your network:   http://${net.address}:${port}`);
+// In Docker these would be addresses nobody else can open.
+if (!process.env.HARBOR_IN_CONTAINER)
+  for (const list of Object.values(networkInterfaces()))
+    for (const net of list ?? [])
+      if (net.family === "IPv4" && !net.internal) console.log(`  On your network:   http://${net.address}:${port}`);
 if (app.auth.needsSetup) {
   console.log(`\n  Setup code: ${app.auth.setupCode}`);
   console.log("  Open the address above and type this code to choose your password.");

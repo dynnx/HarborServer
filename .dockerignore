@@ -1,0 +1,14 @@
+.git
+.gitattributes
+.gitignore
+.dockerignore
+.env
+Dockerfile
+docker-compose.yml
+data
+node_modules
+test
+web-new-*
+*.log
+*.md
+start.*
