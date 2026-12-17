@@ -1,0 +1,50 @@
+name: Check
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker compose build
+      - name: Run the tests with the ffmpeg of the image
+        run: docker run --rm -v "$PWD/test:/app/test:ro" harbor-server npm test
+      - name: Start it as the README says
+        run: |
+          docker compose up -d --wait --wait-timeout 90
+          docker compose logs harbor | grep "Setup code"
+          curl -fsS http://localhost:8787/login | grep -i harbor
+          docker compose restart
+          docker compose up -d --wait --wait-timeout 90
+      - if: failure()
+        run: docker compose logs
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: choco install ffmpeg -y --no-progress
+      - name: Start it as the README says
+        shell: pwsh
+        run: |
+          $app = Start-Process cmd.exe -ArgumentList '/c', 'start.cmd' -PassThru -RedirectStandardOutput out.txt
+          $ok = $false
+          foreach ($i in 1..60) {
+            Start-Sleep 2
+            try { $ok = (Invoke-WebRequest http://localhost:8787/login).StatusCode -eq 200; if ($ok) { break } } catch {}
+          }
+          Get-Content out.txt
+          taskkill /PID $app.Id /T /F
+          if (-not $ok -or -not (Select-String -Path out.txt -Pattern 'Setup code' -Quiet)) { exit 1 }
+      - run: npm test
