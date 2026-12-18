@@ -469,8 +469,10 @@ export async function createMedia({ config, upstream, addons = upstream, log = c
       session.cues.map(async (track, n) => {
         const path = join(run.folder, `s${n}.vtt`);
         const size = (await stat(path).catch(() => null))?.size ?? 0;
-        if (size === run.subs[n]) return;
-        run.subs[n] = size;
+        // Read once more when ffmpeg has stopped: only then is the last cue known to be whole.
+        const state = `${size} ${Boolean(run.stopped)}`;
+        if (!size || state === run.subs[n]) return;
+        run.subs[n] = state;
         const text = await readFile(path, "utf8");
         // ffmpeg ends the file without the blank line once it is finished.
         for (const cue of readCues(run.stopped ? `${text}\n\n` : text)) {

@@ -259,7 +259,8 @@ These can't work:
 A browser can't do everything the app can. These are left out:
 
 - Torrents without a debrid service, and saving videos for offline use
-- Parts of Music, and the spoken voices for eBooks
+- Music and Games
+- The app's own voices for reading eBooks aloud. Your device's voices read them instead
 - Casting, phone remotes and linking with Harbor on a TV
 - Upscaling and other picture effects of the app's own player
 - Themes that run their own code (other themes work)

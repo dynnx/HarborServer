@@ -1,1 +1,0 @@
-import{r as o}from"./hub-runtime-DOs6Wg68.js";const s=new Map;function a(t,e){const[r,u]=o.useState(()=>s.has(t)?s.get(t):typeof e=="function"?e():e);return o.useEffect(()=>{s.set(t,r)},[t,r]),[r,u]}export{a as u};

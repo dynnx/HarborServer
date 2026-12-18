@@ -1,0 +1,1 @@
+const v=/\.(?:mkv|mp4|m4v|mov|avi|wmv|webm|ts|m2ts|mts|m2t|mpg|mpeg|mpe|m1v|m2v|m2p|flv|f4v|ogv|ogm|3gp|3g2|vob|evo|vro|iso|divx|asf|rm|rmvb|mxf|nut|nsv|wtv|dvr-ms|amv|flc|fli|roq|bik|y4m|ivf|dv|mpv|tod|m3u8|mpd)(?:[?#]|$)/i;function t(m){return v.test(m)}function o(m){return t(m)?m.replace(v,""):m}export{t as i,o as s};

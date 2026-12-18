@@ -1,0 +1,1 @@
+import{bT as x,ct as a,j as r}from"./hub-runtime-C146eq63.js";function f({meta:t,membership:n,...e}){const{open:o}=x(),s=a(()=>({kind:"meta",meta:t,membership:n}));return r.jsx("button",{...e,ref:s,onContextMenu:u=>o(u,{kind:"meta",meta:t,membership:n})})}export{f as M};

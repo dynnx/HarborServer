@@ -1,1 +1,0 @@
-import{bI as x,ci as a,j as r}from"./hub-runtime-DOs6Wg68.js";function i({meta:t,membership:n,...e}){const{open:o}=x(),s=a(()=>({kind:"meta",meta:t,membership:n}));return r.jsx("button",{...e,ref:s,onContextMenu:u=>o(u,{kind:"meta",meta:t,membership:n})})}export{i as M};
