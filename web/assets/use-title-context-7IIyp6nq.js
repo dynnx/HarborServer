@@ -1,0 +1,1 @@
+import{bc as o}from"./hub-runtime-DOs6Wg68.js";function a(e,n){const{open:u}=o();return t=>{if(!e||t.defaultPrevented)return;const r=t.target instanceof Element?t.target.closest("button,a[href],input,textarea,[role='button']"):null;r&&r!==t.currentTarget||u(t,{kind:"meta",meta:{...e},image:n?{src:n,publicUrl:n,label:e.name}:void 0})}}export{a as u};
