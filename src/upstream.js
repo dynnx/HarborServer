@@ -17,10 +17,19 @@ const DROP_RESPONSE =
 
 const NAME = /^[!#$%&'*+.^_`|~0-9a-z-]+$/i;
 
-export function cleanRequestHeaders(headers) {
+/** Allowed when the headers were written for this call and did not come from the person's browser. */
+const GIVEN_REQUEST = /^(cookie|sec-(?!websocket).*)$/i;
+
+const SIGN_IN = /^(authorization|x-api-key|cookie)$/i;
+/** The headers without the sign-in, for an address on another site than the one it was given for. */
+export const withoutSignIn = (headers) => Object.fromEntries(Object.entries(headers).filter(([name]) => !SIGN_IN.test(name)));
+export const onlySignIn = (headers) => Object.fromEntries(Object.entries(headers).filter(([name]) => SIGN_IN.test(name)));
+
+/** `given`: an add-on or a stream named these headers for one address, so its own cookies stay. */
+export function cleanRequestHeaders(headers, given = false) {
   const out = {};
   for (const [name, value] of Object.entries(headers ?? {})) {
-    if (!NAME.test(name) || DROP_REQUEST.test(name)) continue;
+    if (!NAME.test(name) || (DROP_REQUEST.test(name) && !(given && GIVEN_REQUEST.test(name)))) continue;
     const text = String(value);
     if (/[\r\n\0]/.test(text)) continue;
     // Node refuses characters outside latin1.
@@ -93,6 +102,7 @@ export function createUpstream(guard) {
 
   /**
    * redirect: "follow", "manual" (hand the 3xx back) or "error".
+   * given: the headers were written for this address, cookies included. A redirect to another site drops them.
    * raw: leave the bytes as they come (media). idle: 0 turns the stalled-body limit off.
    */
   async function open(address, options = {}) {
@@ -102,9 +112,11 @@ export function createUpstream(guard) {
       throw new Error("That kind of request is not supported.");
     let body = options.body;
     let url = guard.check(address);
-    const headers = cleanRequestHeaders(options.headers);
+    let headers = cleanRequestHeaders(options.headers, options.given === true);
     headers["accept-encoding"] = raw ? "identity" : "gzip, deflate, br";
     if (!headers.accept) headers.accept = "*/*";
+    // A page can't name its browser here, and some sites (GitHub's API) refuse a call without a name.
+    if (!headers["user-agent"]) headers["user-agent"] = "Harbor";
 
     for (let hop = 0; ; hop += 1) {
       if (body?.length) headers["content-length"] = String(body.length);
@@ -131,10 +143,7 @@ export function createUpstream(guard) {
       if (redirect === "error") throw new Error("The site sent us somewhere else.");
       if (hop >= MAX_REDIRECTS) throw new Error("The site kept sending us somewhere else.");
       const next = guard.check(new URL(location, url).href);
-      if (next.origin !== url.origin) {
-        delete headers.authorization;
-        delete headers["x-api-key"];
-      }
+      if (next.origin !== url.origin) headers = withoutSignIn(headers);
       if (
         response.statusCode === 303 ||
         ((response.statusCode === 301 || response.statusCode === 302) && method === "POST")

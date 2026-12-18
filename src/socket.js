@@ -10,8 +10,20 @@ const MAX_AT_ONCE = 64;
 const MAX_WAITING = 2000;
 const MAX_ANSWER = 300 * 1024 * 1024;
 const MAX_TIME_MS = 15 * 60_000;
+// A call made for an add-on names its own limits. These are the most it can get.
+const MAX_ADDON_ANSWER = 32 * 1024 * 1024;
+const MAX_ADDON_TIME_MS = 120_000;
 
-export function createSocket({ upstream, store, auth }) {
+const between = (value, low, high) => (Number.isFinite(value) ? Math.min(Math.max(value, low), high) : high);
+
+/** How one call is made. An add-on's code chose the address, so only public ones are opened for it. */
+function termsOf({ addon }) {
+  if (!addon) return { limit: MAX_ANSWER, time: MAX_TIME_MS, addon: false };
+  return { limit: between(addon.limit, 1, MAX_ADDON_ANSWER), time: between(addon.timeout, 1000, MAX_ADDON_TIME_MS), addon: true };
+}
+
+/** `addons` is the way out for add-ons: like `upstream`, but never into the home network. */
+export function createSocket({ upstream, addons, store, auth }) {
   const server = new WebSocketServer({ noServer: true, maxPayload: 34 * 1024 * 1024, perMessageDeflate: false });
   const clients = new Set();
 
@@ -32,17 +44,29 @@ export function createSocket({ upstream, store, auth }) {
 
     async function run(job) {
       const { id, header, body, stop } = job;
-      const timer = setTimeout(() => stop.abort(), MAX_TIME_MS);
+      const terms = termsOf(header);
+      let late = false;
+      const timer = setTimeout(() => {
+        late = true;
+        stop.abort();
+      }, terms.time);
+      const tooBig = () => Object.assign(new Error("The answer is too big."), { code: "ETOOBIG" });
       let answer;
       try {
-        answer = await upstream.open(String(header.url), {
+        answer = await (terms.addon ? addons : upstream).open(String(header.url), {
           method: header.method,
           headers: header.headers,
           redirect: header.redirect,
+          given: terms.addon,
           body,
           signal: stop.signal,
         });
         const headers = cleanResponseHeaders(answer.headers);
+        if (terms.addon) {
+          if (header.method !== "HEAD" && Number(answer.headers["content-length"] ?? 0) > terms.limit) throw tooBig();
+          // The add-on keeps its own cookies. The browser never sees them as cookies.
+          if (answer.headers["set-cookie"]) headers["set-cookie"] = answer.headers["set-cookie"].join("\n");
+        }
         await say(JSON.stringify({ t: "head", id, status: answer.status, headers, url: answer.url }));
         let size = 0;
         const tag = Buffer.alloc(4);
@@ -50,7 +74,7 @@ export function createSocket({ upstream, store, auth }) {
         if (header.method !== "HEAD") {
           for await (const chunk of answer.stream) {
             size += chunk.length;
-            if (size > MAX_ANSWER) throw new Error("The answer is too big.");
+            if (size > terms.limit) throw tooBig();
             // Waiting here is what slows the other site down when the browser is slow.
             await say(Buffer.concat([tag, chunk]));
           }
@@ -58,7 +82,11 @@ export function createSocket({ upstream, store, auth }) {
         await say(JSON.stringify({ t: "end", id }));
       } catch (error) {
         if (!stop.signal.aborted || ws.readyState === ws.OPEN) {
-          const message = error.code === "EBLOCKED" ? error.message : "The site could not be reached.";
+          const message = late
+            ? "The site took too long to answer."
+            : ["EBLOCKED", "ETOOBIG"].includes(error.code)
+              ? error.message
+              : "The site could not be reached.";
           ws.send(JSON.stringify({ t: "error", id, message, blocked: error.code === "EBLOCKED" }), () => {});
         }
       } finally {

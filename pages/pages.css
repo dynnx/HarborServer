@@ -151,6 +151,55 @@ dd {
 [hidden] {
   display: none !important;
 }
+button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--back);
+}
+label.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+}
+label.check input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+label.check span {
+  margin: 0;
+}
+#updates .row {
+  margin-bottom: 14px;
+}
+p.small {
+  font-size: 14px;
+}
+p.warn {
+  color: var(--bad);
+}
+.notes {
+  margin: 10px 0;
+  max-height: 260px;
+  overflow: auto;
+  white-space: pre-wrap;
+  color: var(--quiet);
+  font-size: 14px;
+}
+summary {
+  cursor: pointer;
+  margin-bottom: 4px;
+}
+details {
+  margin: 14px 0;
+}
+a {
+  color: var(--ink);
+}
+code {
+  font-size: 13px;
+}
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;

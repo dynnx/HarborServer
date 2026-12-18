@@ -99,8 +99,10 @@ function readAllow(entries) {
   });
 }
 
-export function createGuard({ allow = [], resolve = dnsLookup } = {}) {
-  const allowed = readAllow(allow);
+/** `publicOnly` is for code from other people: the owner's list does not count there. */
+export function createGuard({ allow = [], resolve = dnsLookup, publicOnly = false } = {}) {
+  const allowed = publicOnly ? [] : readAllow(allow);
+  const advice = publicOnly ? "Add-ons can't reach it." : "Add it to HARBOR_ALLOW_HOSTS to allow it.";
 
   const listed = (hostname, port) => {
     const host = bare(hostname);
@@ -128,7 +130,7 @@ export function createGuard({ allow = [], resolve = dnsLookup } = {}) {
     throw new BlockedError(
       kind === "never"
         ? `${host} is never allowed.`
-        : `${host} is inside the home network. Add it to HARBOR_ALLOW_HOSTS to allow it.`,
+        : `${host} is inside the home network. ${advice}`,
     );
   }
 
@@ -144,9 +146,7 @@ export function createGuard({ allow = [], resolve = dnsLookup } = {}) {
       });
       if (good.length === 0) {
         return done(
-          new BlockedError(
-            `${hostname} points inside the home network. Add it to HARBOR_ALLOW_HOSTS to allow it.`,
-          ),
+          new BlockedError(`${hostname} points inside the home network. ${advice}`),
         );
       }
       if (opts.all) done(null, good);

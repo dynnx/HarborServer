@@ -5,18 +5,24 @@ import { randomBytes } from "node:crypto";
 import http from "node:http";
 import { once } from "node:events";
 import { setTimeout as wait } from "node:timers/promises";
+import { onlySignIn, withoutSignIn } from "./upstream.js";
 
 /** Opens a source again and again, and remembers where a redirect ended up. */
 export function createSource(upstream, url, headers) {
   let landed = null;
   const first = new URL(url).origin;
+  let current = headers;
+
+  /** The sign-in belongs to the site it was given for and goes nowhere else. */
+  const headersFor = (address) => ({ ...(new URL(address).origin === first ? current : withoutSignIn(current)) });
+  /** A sign-in can end while a long file plays. Only the sign-in is replaced, never the address. */
+  const renew = (next) => (current = { ...withoutSignIn(current), ...onlySignIn(next) });
 
   async function open(range, signal, method = "GET") {
     const ask = (address) => {
-      const send = { ...headers };
-      if (new URL(address).origin !== first) for (const name of Object.keys(send)) if (/^authorization$/i.test(name)) delete send[name];
+      const send = headersFor(address);
       if (range) send.range = range;
-      return upstream.open(address, { method, headers: send, raw: true, signal });
+      return upstream.open(address, { method, headers: send, given: true, raw: true, signal });
     };
     if (landed) {
       const answer = await ask(landed).catch((error) => {
@@ -50,7 +56,7 @@ export function createSource(upstream, url, headers) {
     }
   }
 
-  return { url, headers, open, read };
+  return { url, headersFor, renew, open, read };
 }
 
 /** A tap that can be closed. */

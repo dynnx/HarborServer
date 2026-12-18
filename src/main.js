@@ -28,6 +28,8 @@ if (app.auth.needsSetup) {
   console.log("  Open the address above and type this code to choose your password.");
 }
 if (!app.media.hasFfmpeg) console.log("\n  ffmpeg was not found. Only simple mp4 videos will play until it is installed.");
+// Looks for a newer version on GitHub now and every 6 hours. HARBOR_UPDATE_CHECK=0 turns it off.
+if (process.env.HARBOR_UPDATE_CHECK !== "0") app.updates.start();
 console.log("");
 
 let stopping = false;

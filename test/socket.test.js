@@ -1,38 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
-import WebSocket from "ws";
-import { serve, site } from "./help.js";
-
-async function connect(s, { cookie, ticket, origin = s.base, page = "p1" } = {}) {
-  const ws = new WebSocket(`${s.base.replace("http", "ws")}/api/socket?page=${page}`, ["harbor", ticket], { headers: { cookie, origin } });
-  const waiting = new Map();
-  const changes = [];
-  ws.on("message", (data, binary) => {
-    if (binary) return waiting.get(data.readUInt32BE(0))?.chunks.push(data.subarray(4));
-    const m = JSON.parse(data.toString());
-    if (m.t === "change") changes.push(m);
-    const job = waiting.get(m.id);
-    if (m.t === "head") Object.assign(job, m);
-    if (m.t === "end") job.resolve({ ...job, text: Buffer.concat(job.chunks).toString() });
-    if (m.t === "error") job.reject(new Error(m.message));
-  });
-  await new Promise((resolve, reject) => {
-    ws.once("open", resolve);
-    ws.once("error", reject);
-  });
-  let id = 0;
-  const ask = (header, body = "") =>
-    new Promise((resolve, reject) => {
-      id += 1;
-      waiting.set(id, { chunks: [], resolve, reject });
-      const head = Buffer.from(JSON.stringify({ id, ...header }));
-      const length = Buffer.alloc(4);
-      length.writeUInt32BE(head.length);
-      ws.send(Buffer.concat([length, head, Buffer.from(body)]));
-    });
-  return { ws, ask, changes };
-}
+import { connect, serve, site } from "./help.js";
 
 test("calls to other sites go through for a signed-in page only", async (t) => {
   const seen = [];
@@ -67,6 +36,10 @@ test("calls to other sites go through for a signed-in page only", async (t) => {
   const { headers, method, body } = seen[0];
   assert.deepEqual([method, body, headers.authorization, headers["user-agent"], headers.referer], ["POST", "the body", "Bearer fake", "Test", "https://a.example/"]);
   for (const name of ["cookie", "x-harbor", "sec-fetch-site"]) assert.equal(headers[name], undefined, name);
+
+  // GitHub's API answers 403 to a call that does not say who is asking.
+  await ask({ url: `${other.url}/y`, headers: { Authorization: "Bearer fake" } });
+  assert.equal(seen[1].headers["user-agent"], "Harbor");
 
   await assert.rejects(ask({ url: `http://127.0.0.1:${s.port}/api/state` }), /home network/);
   await assert.rejects(ask({ url: "file:///etc/passwd" }), /Only http/);

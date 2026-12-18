@@ -96,14 +96,16 @@ const STEP_BACK = 0.135;
 const LIFT = "10";
 
 /**
- * plan: { video: {index, copy, scale} | null, audio: [{index, channels}], subs: [{index}], cuts, gap }
+ * plan: { video: {index, copy, scale, first} | null, audio: [{index, channels, input}], subs: [{index}], cuts, gap }
+ * `sound` is a second address, for a video whose sound is a file of its own. Its tracks have input 1.
  * Writes segments `from` up to (not including) `to` into the folder: v12.ts, a0_12.ts, s0.vtt.
  */
-export function segmentRun({ command, address, folder, plan, from, to, encoder }) {
+export function segmentRun({ command, address, sound, folder, plan, from, to, encoder }) {
   const start_ = plan.cuts[from];
-  const times = plan.cuts.slice(from + 1, to + 1).map((t) => String(Math.round((t - start_) * 1e3) / 1e3));
-  // One more cut after the last segment is what tells the server that segment is complete.
-  const split = [
+  // One more cut after the last segment is what tells the server that segment is complete. ffmpeg
+  // counts the cuts from the first picture it writes, and in some files that is not at 0.
+  const cutsAfter = (first) => plan.cuts.slice(from + 1, to + 1).map((t) => String(Math.round((t - first) * 1e3) / 1e3));
+  const split = (first, times = cutsAfter(first)) => [
     "-output_ts_offset", LIFT, "-muxdelay", "0", "-muxpreload", "0",
     "-f", "segment", "-segment_format", "mpegts",
     ...(times.length ? ["-segment_times", times.join(",")] : ["-segment_time", "100000"]),
@@ -116,18 +118,24 @@ export function segmentRun({ command, address, folder, plan, from, to, encoder }
     else args.push("-seek_timestamp", "1", "-ss", start_.toFixed(3));
   }
   args.push("-copyts", "-i", address);
+  if (sound) {
+    args.push(...SAFE_INPUT, "-rw_timeout", "0");
+    // The sound is always made new, so it can start at the cut itself.
+    if (start_ > 0) args.push("-seek_timestamp", "1", "-ss", start_.toFixed(3));
+    args.push("-i", sound);
+  }
   if (plan.video) {
     args.push("-map", `0:${plan.video.index}`);
     if (copy) args.push("-c:v", "copy");
     else {
       args.push("-vf", "scale=w=-2:h='min(1080,ih)',format=yuv420p", ...encoderArgs(encoder, plan.gap));
     }
-    args.push(...split, "v%d.ts");
+    args.push(...split(from === 0 ? (plan.video.first ?? 0) : start_), "v%d.ts");
   }
   plan.audio.forEach((track, n) => {
     const channels = Math.min(track.channels || 2, 6);
-    args.push("-map", `0:${track.index}`, "-c:a", "aac", "-ac", String(channels));
-    args.push("-b:a", channels > 2 ? "384k" : "192k", ...split, `a${n}_%d.ts`);
+    args.push("-map", `${track.input ?? 0}:${track.index}`, "-c:a", "aac", "-ac", String(channels));
+    args.push("-b:a", channels > 2 ? "384k" : "192k", ...split(start_), `a${n}_%d.ts`);
   });
   plan.subs.forEach((track, n) => {
     args.push("-map", `0:${track.index}`, "-c:s", "webvtt", "-flush_packets", "1", "-f", "webvtt", `s${n}.vtt`);

@@ -46,6 +46,7 @@ function kindOf(bytes) {
   if (bytes.length > 4 && bytes.readUInt32BE(0) === 0x1a45dfa3) return "mkv";
   for (const at of [0, 4])
     if (bytes.length > at + 377 && bytes[at] === 0x47 && bytes[at + 188 + (at ? 4 : 0)] === 0x47) return "ts";
+  if (text.startsWith("ID3") || (bytes[0] === 0xff && (bytes[1] & 0xe6) === 0xe2)) return "mp3";
   if (/^\s*(<!doctype|<html|<\?xml|<mpd|\{|\[)/i.test(text)) return "text";
   return "other";
 }
@@ -86,7 +87,8 @@ function canCopy(video, caps) {
   return false;
 }
 
-export async function createMedia({ config, upstream, log = console }) {
+/** `addons` opens what an add-on's code chose: public addresses only. */
+export async function createMedia({ config, upstream, addons = upstream, log = console }) {
   const temp = join(config.data, "tmp");
   await remove(temp);
   await makeFolder(temp);
@@ -98,9 +100,8 @@ export async function createMedia({ config, upstream, log = console }) {
 
   // --- opening ---
 
-  async function open({ url, headers, live, caps, force }, owner) {
-    if (typeof url !== "string" || url.length > 16_384) throw new MediaError("That is not a web address.", 400);
-    const source = createSource(upstream, url, cleanRequestHeaders(headers));
+  /** The start of a file, and its size when the other side lets us jump around in it. */
+  async function look(source) {
     let first;
     try {
       first = await source.open("bytes=0-65535");
@@ -128,13 +129,31 @@ export async function createMedia({ config, upstream, log = console }) {
     const bytes = Buffer.concat(chunks);
     if (!bytes.length) throw new MediaError("The video's server sent nothing.");
     const total = Number(/\/(\d+)$/.exec(first.headers["content-range"] ?? "")?.[1] ?? 0);
-    const size = first.status === 206 ? total : 0;
+    return { bytes, size: first.status === 206 ? total : 0 };
+  }
+
+  async function open({ url, headers, live, caps, force, addon, audio }, owner) {
+    const way = addon === true ? addons : upstream;
+    const sourceOf = (address, named) => {
+      if (typeof address !== "string" || address.length > 16_384) throw new MediaError("That is not a web address.", 400);
+      try {
+        return createSource(way, address, cleanRequestHeaders(named, true));
+      } catch {
+        throw new MediaError("That is not a web address.", 400);
+      }
+    };
+    const source = sourceOf(url, headers);
+    const sound = audio ? { source: sourceOf(audio.url, audio.headers) } : null;
+    const [{ bytes, size }, heard] = await Promise.all([look(source), sound && look(sound.source)]);
+    if (sound) sound.size = heard.size;
     const kind = kindOf(bytes);
 
     const session = {
       id: randomBytes(16).toString("hex"),
       owner,
+      way,
       source,
+      sound,
       secret: randomBytes(32),
       size,
       used: Date.now(),
@@ -156,58 +175,72 @@ export async function createMedia({ config, upstream, log = console }) {
 
   async function decide(session, kind, { live, caps, force }) {
     const path = (name) => `/media/${session.id}/${name}`;
+    const { sound } = session;
     if (kind === "text") throw new MediaError("That address sent a web page, not a video.");
+    if (sound && (!hasFfmpeg || !session.size || !sound.size))
+      throw new MediaError(
+        hasFfmpeg
+          ? "The picture and the sound of this video are apart, and they can't be joined."
+          : "The picture and the sound of this video are apart. Joining them needs ffmpeg, and it isn't installed on the server.",
+      );
     // The player goes by the name, and the packed address has none.
     if (kind === "playlist") return { kind: "playlist", src: `${path(pieceFor(session.secret, session.source.url))}?list.m3u8` };
     if (kind === "ts" && (live || !session.size)) return { kind: "ts", src: path("live.ts") };
     const whole = { kind: "file", src: path("file") };
-    session.type = kind === "mkv" ? "video/webm" : "video/mp4";
+    session.type = kind === "mkv" ? "video/webm" : kind === "mp3" ? "audio/mpeg" : "video/mp4";
     if (!session.size) {
-      if (kind === "mp4" || kind === "mkv") return whole;
+      if (kind === "mp4" || kind === "mkv" || kind === "mp3") return whole;
       throw new MediaError("This source can't be played in a browser: it doesn't let the server jump around in the file.");
     }
     if (!hasFfmpeg) {
+      if (kind === "mp3") return whole;
       if (kind === "mp4") return { ...whole, note: "ffmpeg is missing on the server, so some videos won't play." };
       throw new MediaError("This video needs ffmpeg, and it isn't installed on the server.");
     }
 
     session.gate = createGate();
-    const route = relay.add(session.source, session.size, session.gate);
-    session.route = route;
+    session.route = relay.add(session.source, session.size, session.gate);
+    if (sound) sound.route = relay.add(sound.source, sound.size, session.gate);
     let info;
+    let heard;
     try {
-      info = await probe(config.ffprobe, route.address);
+      [info, heard] = await Promise.all([
+        probe(config.ffprobe, session.route.address),
+        sound && probe(config.ffprobe, sound.route.address),
+      ]);
     } catch (error) {
-      route.remove();
+      dropRoutes(session);
       throw new MediaError(error.message);
     }
     const streams = info.streams ?? [];
     const video = streams.find((s) => s.codec_type === "video" && !s.disposition?.attached_pic);
-    const audio = streams.filter((s) => s.codec_type === "audio" && s.codec_name).slice(0, MAX_AUDIO);
+    const spoken = (sound ? (heard.streams ?? []) : streams).filter((s) => s.codec_type === "audio" && s.codec_name);
+    const audio = spoken.slice(0, MAX_AUDIO);
     const subs = streams.filter((s) => s.codec_type === "subtitle");
     const text = subs.filter((s) => TEXT_SUBS.has(s.codec_name)).slice(0, MAX_SUBS);
     const duration = Number(info.format?.duration ?? 0);
     if (!video && !audio.length) {
-      route.remove();
+      dropRoutes(session);
       throw new MediaError("There is no video in this file.");
     }
 
     const simple =
       !force &&
+      !sound &&
       audio.length <= 1 &&
       !text.length &&
       audio.every((a) => ["aac", "mp3"].includes(a.codec_name)) &&
-      kind === "mp4" &&
+      (kind === "mp4" || (kind === "mp3" && !video && audio[0].codec_name === "mp3")) &&
       (!video || (canCopy(video, caps) && (video.codec_name !== "hevc" || video.codec_tag_string === "hvc1")));
     const webm =
-      !force && session.webm && audio.length <= 1 && !text.length &&
+      !force && !sound && session.webm && audio.length <= 1 && !text.length &&
       ["vp8", "vp9", "av1"].includes(video?.codec_name) && audio.every((a) => ["opus", "vorbis"].includes(a.codec_name));
     if (simple || webm) {
-      route.remove();
+      dropRoutes(session);
       return { ...whole, duration };
     }
     if (!(duration > 0)) {
-      route.remove();
+      dropRoutes(session);
       throw new MediaError("The length of this video is unknown, so it can't be converted.");
     }
 
@@ -225,8 +258,8 @@ export async function createMedia({ config, upstream, log = console }) {
     }
     session.duration = duration;
     session.plan = {
-      video: video ? { index: video.index, copy } : null,
-      audio: audio.map((a) => ({ index: a.index, channels: a.channels })),
+      video: video ? { index: video.index, copy, first: Number(video.start_time) || 0 } : null,
+      audio: audio.map((a) => ({ index: a.index, channels: a.channels, input: sound ? 1 : 0 })),
       subs: text.map((s) => ({ index: s.index })),
       cuts,
       gap: ENCODE_GAP,
@@ -266,6 +299,11 @@ export async function createMedia({ config, upstream, log = console }) {
     };
   }
 
+  function dropRoutes(session) {
+    session.route?.remove();
+    session.sound?.route?.remove();
+  }
+
   // --- making pieces ---
 
   /** The last piece whose cut times still fit into one command. */
@@ -293,6 +331,7 @@ export async function createMedia({ config, upstream, log = console }) {
     const { child, complaint } = segmentRun({
       command: config.ffmpeg,
       address: session.route.address,
+      sound: session.sound?.route.address,
       folder,
       plan: session.plan,
       from,
@@ -350,7 +389,10 @@ export async function createMedia({ config, upstream, log = console }) {
       if (Date.now() - session.used > RUN_IDLE_MS) break;
       await wait(120);
     }
-    if (run.failed) log.warn(`ffmpeg: ${run.failed.replaceAll(session.route.address, "(video)")}`);
+    if (run.failed) {
+      const told = run.failed.replaceAll(session.route.address, "(video)");
+      log.warn(`ffmpeg: ${session.sound ? told.replaceAll(session.sound.route.address, "(sound)") : told}`);
+    }
     if (!run.stopped) await finish(run);
   }
 
@@ -553,12 +595,12 @@ export async function createMedia({ config, upstream, log = console }) {
     const target = new URL(url);
     // Low-latency playlists are asked for with these.
     for (const name of ["_HLS_msn", "_HLS_part", "_HLS_skip"]) if (query.has(name)) target.searchParams.set(name, query.get(name));
-    const headers = { ...session.source.headers };
+    const headers = session.source.headersFor(target.href);
     const range = /^bytes=\d*-\d*$/.test(request.headers.range ?? "") ? request.headers.range : undefined;
     if (range) headers.range = range;
     let answer;
     try {
-      answer = await upstream.open(target.href, { headers, signal, raw: Boolean(range) });
+      answer = await session.way.open(target.href, { headers, given: true, signal, raw: Boolean(range) });
     } catch (error) {
       throw new MediaError(error.code === "EBLOCKED" ? error.message : "The video's server did not answer.");
     }
@@ -594,7 +636,7 @@ export async function createMedia({ config, upstream, log = console }) {
     sessions.delete(session.id);
     session.gate?.go();
     await stopRun(session);
-    session.route?.remove();
+    dropRoutes(session);
     if (session.folder) await remove(session.folder).catch(() => {});
   }
 
@@ -608,6 +650,11 @@ export async function createMedia({ config, upstream, log = console }) {
     hasFfmpeg,
     open,
     handle,
+    renew({ id, headers }, owner) {
+      const session = sessions.get(String(id));
+      if (!session || session.owner !== owner) throw new MediaError("This video is no longer open.", 404);
+      session.source.renew(cleanRequestHeaders(headers, true));
+    },
     async end(id, owner) {
       const session = sessions.get(id);
       if (session?.owner === owner) await close(session);

@@ -13,6 +13,7 @@ import { createSocket } from "./socket.js";
 import { openFolder, scriptHashes } from "./static.js";
 import { LimitError, openStore } from "./store.js";
 import { createUpstream } from "./upstream.js";
+import { createUpdater } from "./updates.js";
 
 const COOKIE = "harbor_session";
 /** These can be opened without a password: the sign-in page and what it shows. */
@@ -65,11 +66,13 @@ export async function createApp(config, { log = console, resolve } = {}) {
   const auth = await openAuth(config.data, { password: config.password });
   const guard = createGuard({ allow: config.allowHosts, resolve });
   const upstream = createUpstream(guard);
-  const media = await createMedia({ config, upstream, log });
-  const socket = createSocket({ upstream, store, auth });
+  const addons = createUpstream(createGuard({ resolve, publicOnly: true }));
+  const media = await createMedia({ config, upstream, addons, log });
+  const socket = createSocket({ upstream, addons, store, auth });
   const web = await openFolder(config.web);
   const pages = await openFolder(join(ROOT, "pages"));
   const { version } = JSON.parse(await readFile(join(ROOT, "package.json"), "utf8"));
+  const updates = await createUpdater({ data: config.data, version, token: config.updateToken, log, inContainer: Boolean(process.env.HARBOR_IN_CONTAINER) });
   const policy = web.has("/index.html") ? appPolicy((await web.read("/index.html")).toString("utf8")) : "";
 
   const sessionOf = (request) => auth.session(cookie(request, COOKIE));
@@ -105,6 +108,14 @@ export async function createApp(config, { log = console, resolve } = {}) {
     const session = sessionOf(request);
     if (!session) throw new HttpError(401, "Sign in first.");
     const renew = session.renewed ? { "set-cookie": sessionCookie(request, cookie(request, COOKIE)) } : {};
+    if (path === "/api/updates" || path.startsWith("/api/updates/")) {
+      const body = method === "POST" ? await readJson(request, 1024) : {};
+      const answer = await updates.route(method, path, body).catch((error) => {
+        throw error instanceof TypeError ? new HttpError(400, error.message) : error;
+      });
+      if (!answer) throw new HttpError(404, "Not found.");
+      return send(response, 200, answer, renew);
+    }
     switch (`${method} ${path}`) {
       case "GET /api/state":
         return send(response, 200, { rev: store.rev, items: store.all(), ticket: ticketFor(session), version, ffmpeg: media.hasFfmpeg }, renew);
@@ -124,6 +135,9 @@ export async function createApp(config, { log = console, resolve } = {}) {
       }
       case "POST /api/media":
         return send(response, 200, await media.open(await readJson(request, 64 * 1024), session.id));
+      case "POST /api/media/headers":
+        media.renew(await readJson(request, 64 * 1024), session.id);
+        return send(response, 200, { ok: true });
       case "POST /api/media/end":
         await media.end(String((await readJson(request, 1024)).id), session.id);
         return send(response, 200, { ok: true });
@@ -224,6 +238,7 @@ export async function createApp(config, { log = console, resolve } = {}) {
     auth,
     store,
     media,
+    updates,
     version,
     async listen() {
       server.listen(config.port, config.host);
@@ -231,11 +246,13 @@ export async function createApp(config, { log = console, resolve } = {}) {
       return server.address().port;
     },
     async close() {
+      updates.stop();
       socket.stop();
       server.close();
       server.closeAllConnections();
       await media.stop();
       upstream.close();
+      addons.close();
       await store.settle();
       await auth.settle();
     },

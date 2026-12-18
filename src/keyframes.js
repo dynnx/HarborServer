@@ -187,19 +187,43 @@ async function findMoov(read, size) {
     if (head.toString("latin1", 4, 8) === "moov") {
       if (length > MAX_INDEX) return null;
       const bytes = await read(at, length);
-      return bytes.length < length ? null : bytes;
+      return bytes.length < length ? null : { bytes, end: at + length };
     }
     at += length;
   }
   return null;
 }
 
+/** Where the pieces of a fragmented file start, when the index behind the header says all do at a keyframe. */
+async function pieceTimes(read, at) {
+  const head = await read(at, 16);
+  if (head.length < 8 || head.toString("latin1", 4, 8) !== "sidx") return null;
+  const length = head.readUInt32BE(0);
+  if (length < 32 || length > MAX_INDEX) return null;
+  const b = await read(at, length);
+  if (b.length < length) return null;
+  const long = b[8] === 1;
+  const scale = b.readUInt32BE(16);
+  let time = long ? Number(b.readBigUInt64BE(20)) : b.readUInt32BE(20);
+  const list = long ? 36 : 28;
+  const count = b.readUInt16BE(list + 2);
+  const times = [];
+  for (let i = 0, entry = list + 4; i < count; i += 1, entry += 12) {
+    // It points to another index, or to a piece that does not start with a keyframe.
+    if (b[entry] & 0x80 || !(b[entry + 8] & 0x80)) return null;
+    times.push(time / scale);
+    time += b.readUInt32BE(entry + 4);
+  }
+  return times;
+}
+
 async function mp4Times(read, size) {
-  const b = await findMoov(read, size);
-  if (!b) return null;
+  const found = await findMoov(read, size);
+  if (!found) return null;
+  const b = found.bytes;
   const moov = { start: 8, end: b.length };
-  // Fragmented files keep their samples elsewhere.
-  if (inside(b, moov, "mvex")) return null;
+  // Fragmented files keep their samples elsewhere, and may have a list of the pieces.
+  if (inside(b, moov, "mvex")) return pieceTimes(read, found.end);
   const mvhd = inside(b, moov, "mvhd");
   if (!mvhd) return null;
   const movieScale = b.readUInt32BE(mvhd.start + (b[mvhd.start] === 1 ? 20 : 12));

@@ -26,6 +26,29 @@
           <dd id="saved">…</dd>
         </dl>
       </section>
+      <section id="updates">
+        <h2>Updates</h2>
+        <p id="upd-line">…</p>
+        <p id="upd-error" class="warn" hidden></p>
+        <div class="row" role="group" aria-label="Update channel">
+          <button id="ch-public" type="button" aria-pressed="false">Public</button>
+          <button id="ch-beta" type="button" aria-pressed="false">Beta</button>
+        </div>
+        <p class="small">Beta gets new things first. They may break more often.</p>
+        <label class="check"><input id="upd-auto" type="checkbox" /> <span>Install updates by itself</span></label>
+        <div class="row">
+          <button id="upd-check" type="button">Check now</button>
+          <button id="upd-apply" type="button" hidden>Install</button>
+          <button id="upd-cancel" type="button" hidden>Don't install</button>
+        </div>
+        <details id="upd-notes" hidden>
+          <summary>What's new</summary>
+          <div class="notes" id="upd-notes-text"></div>
+          <a id="upd-link" href="#" target="_blank" rel="noreferrer">See it on GitHub</a>
+        </details>
+        <p class="small" id="upd-how">Installing is done by the update script on the server: <code>scripts\self-update.ps1</code> on Windows, <code>scripts/self-update.sh</code> elsewhere. Run it every hour to update by itself (README, Update).</p>
+        <p class="small" id="upd-when"></p>
+      </section>
       <section>
         <h2>Change password</h2>
         <p id="fixed" hidden>The password is set with HARBOR_PASSWORD on the server. Change it there.</p>
