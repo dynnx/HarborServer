@@ -157,7 +157,8 @@ test("checks run at start only when the last one is 6 hours old", async (t) => {
 
 test("the update API is behind the sign-in", async (t) => {
   const real = globalThis.fetch;
-  const gh = github();
+  // Far ahead of any real release: this test runs as the version in package.json.
+  const gh = github(200, [release("v900.1.0-beta.1"), release("v900.0.0")]);
   globalThis.fetch = (url, options) => (String(url).startsWith("https://api.github.com/") ? gh.fetch(url, options) : real(url, options));
   t.after(() => (globalThis.fetch = real));
   const s = await serve(t);
@@ -168,11 +169,11 @@ test("the update API is behind the sign-in", async (t) => {
   assert.equal(answer.json.channel, "public");
   assert.equal(answer.json.tokenSet, false);
   answer = await s.call("/api/updates/check", { method: "POST", body: {} });
-  assert.equal(answer.json.latest.version, "1.3.0");
+  assert.equal(answer.json.latest.version, "900.0.0");
   answer = await s.call("/api/updates/channel", { method: "POST", body: { channel: "beta" } });
-  assert.equal(answer.json.latest.version, "1.3.1-beta.1");
+  assert.equal(answer.json.latest.version, "900.1.0-beta.1");
   assert.equal((await s.call("/api/updates/channel", { method: "POST", body: { channel: "x" } })).status, 400);
-  assert.equal((await s.call("/api/updates/apply", { method: "POST", body: {} })).json.requested.version, "1.3.1-beta.1");
+  assert.equal((await s.call("/api/updates/apply", { method: "POST", body: {} })).json.requested.version, "900.1.0-beta.1");
   assert.equal((await s.call("/api/updates/cancel", { method: "POST", body: {} })).json.requested, null);
   assert.equal((await s.call("/api/updates/nope", { method: "POST", body: {} })).status, 404);
 });
