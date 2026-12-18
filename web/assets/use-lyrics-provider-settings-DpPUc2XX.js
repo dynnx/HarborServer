@@ -1,1 +1,0 @@
-import{ch as c,ci as a,r as i}from"./hub-runtime-C146eq63.js";const s="harbor.music.lyrics.netease.v1",r=new Set,t=()=>a(s)==="true";function f(e){if(t()!==e){c(s,String(e));for(const n of r)n()}}function o(e){return r.add(e),()=>{r.delete(e)}}function d(){return i.useSyncExternalStore(o,t,()=>!1)}export{o as a,t as n,f as s,d as u};

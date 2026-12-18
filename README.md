@@ -17,7 +17,7 @@ Set it up once on a computer that stays on. Then every laptop, tablet and TV bro
 
 <img src="docs/images/anime.jpg" width="90%" alt="The Anime page of Harbor in a browser">
 
-<img src="docs/images/movies.jpg" width="44%" alt="Movies"> <img src="docs/images/shows.jpg" width="44%" alt="Shows">
+<img src="docs/images/movies.jpg" width="44%" alt="Movies"> <img src="docs/images/home.jpg" width="44%" alt="Home">
 
 </div>
 
@@ -44,6 +44,7 @@ No Docker? See [Without Docker](#without-docker). It takes two installs and a do
 - **The whole Harbor app in a browser.** Movies, shows, anime, manga, books, sports and live TV, from the add-ons and sources you choose. Nothing to install on the other devices.
 - **One home for your setup.** Profiles, library, watch history, add-ons and keys (TorBox, Real-Debrid, TMDB and so on) live on the server. Sign in from a new browser and everything is already there.
 - **Videos that just play.** When a browser can't play a video's format, the server changes it on the fly with ffmpeg. Seeking still works. A graphics card can do the heavy lifting.
+- **Watch Together.** Start a room and send friends the code. It also works with Harbor Plus on a Mac.
 - **Your own libraries.** Komga, Kavita, OPDS feeds and Audiobookshelf work like they do in the app.
 - **Plugins.** Nuvio, Seanime, Sora and Luna, Mangayomi, Aidoku, LNReader and Grayjay, each in its own closed box.
 - **Safe by default.** A password on every page, keys encrypted on disk, a read-only Docker container with no extra rights, and a guard that keeps add-ons away from the other devices in your home.
@@ -52,13 +53,14 @@ No Docker? See [Without Docker](#without-docker). It takes two installs and a do
 
 ### The Harbor apps
 
-| Device | App |
-| --- | --- |
-| Any browser | **Harbor Server** (you are here) |
-| Mac, Windows, Linux | [Harbor](https://github.com/HarborCommunity/Harbor), the original |
-| iPhone, iPad | [Harbor for iPhone and iPad](https://github.com/dynnx/Harbor-iOS) |
-| Apple TV | [Harbor for Apple TV](https://github.com/dynnx/HarborTV) |
-| Google TV, Android TV | [Harbor for Google TV](https://github.com/dynnx/HarborGoogleTV) |
+| Device | App | Get it |
+| --- | --- | --- |
+| Any browser, from your own computer | **Harbor Server** (you are here) | [Install](#install) |
+| Mac | [Harbor Plus for Mac](https://github.com/dynnx/HarborMac) | [Install](https://github.com/dynnx/HarborMac#install) |
+| iPhone, iPad | [Harbor for iPhone and iPad](https://github.com/dynnx/Harbor-iOS) | [Install](https://github.com/dynnx/Harbor-iOS#install) |
+| Apple TV | [Harbor for Apple TV](https://github.com/dynnx/HarborTV) | [Install](https://github.com/dynnx/HarborTV#install) |
+| Google TV, Android TV | [Harbor for Google TV](https://github.com/dynnx/HarborGoogleTV) | [Install](https://github.com/dynnx/HarborGoogleTV#install) |
+| Windows, Linux | [Harbor](https://github.com/HarborCommunity/Harbor), the original | [Releases](https://github.com/HarborCommunity/Harbor/releases) |
 
 ## How it works
 
