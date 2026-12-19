@@ -24,6 +24,8 @@ Set it up once on a computer that stays on. Then every laptop, tablet and TV bro
 > [!NOTE]
 > Pier is based on [Harbor](https://github.com/HarborCommunity/Harbor) by HarborCommunity (MIT license). It is not the official Harbor. Please report problems with Pier Server [here](https://github.com/dynnx/pier-server/issues), not there.
 
+Questions or ideas? Join [PIER Community on Discord](https://discord.gg/XyCFpTjRcE).
+
 ## Quick start
 
 With [Docker](https://www.docker.com/products/docker-desktop/) installed:
@@ -35,7 +37,7 @@ docker compose up -d
 docker compose logs harbor
 ```
 
-Pier was called Harbor before, so the container and the settings still have the old name. The last command prints a **setup code**. Open <http://localhost:8787>, type the code and choose a password. That's it.
+The container and the settings have "harbor" in their names, after the open source app Pier is based on. The last command prints a **setup code**. Open <http://localhost:8787>, type the code and choose a password. That's it.
 
 No Docker? See [Without Docker](#without-docker). It takes two installs and a double click.
 
