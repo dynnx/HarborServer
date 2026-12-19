@@ -8,10 +8,14 @@ import { AuthError, openAuth } from "./auth.js";
 import { makeFolder } from "./files.js";
 import { createGuard } from "./guard.js";
 import { clientAddress, cookie, hostAllowed, HttpError, isSecure, readJson, sameSite, send } from "./http.js";
+import { createCast } from "./cast/index.js";
+import { CastError } from "./cast/home.js";
 import { createMedia, MediaError } from "./media.js";
+import { createRemote } from "./remote.js";
 import { createSocket } from "./socket.js";
 import { openFolder, scriptHashes } from "./static.js";
 import { LimitError, openStore } from "./store.js";
+import { openSubling } from "./subling.js";
 import { createUpstream } from "./upstream.js";
 import { createUpdater } from "./updates.js";
 
@@ -58,6 +62,9 @@ function appPolicy(html) {
     "frame-ancestors 'none'",
   ].join("; ");
 }
+/** Subling's pages show what dictionaries send: pictures and text, never their code. */
+const SUBLING_POLICY =
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http: https:; media-src 'self' data: blob: http: https:; font-src 'self' data: blob:; connect-src 'self' data: blob:; frame-src 'self' blob: data: https:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
 /** Add-ons from other people run in a worker that may compute and nothing else: no network at all. */
 const PLUGIN_POLICY = "default-src 'none'; script-src 'unsafe-eval'";
 
@@ -69,7 +76,10 @@ export async function createApp(config, { log = console, resolve } = {}) {
   const upstream = createUpstream(guard);
   const addons = createUpstream(createGuard({ resolve, publicOnly: true }));
   const media = await createMedia({ config, upstream, addons, log });
-  const socket = createSocket({ upstream, addons, store, auth });
+  const remote = await createRemote({ config, log });
+  const cast = await createCast({ config, media, log, inContainer: Boolean(process.env.HARBOR_IN_CONTAINER) });
+  const socket = createSocket({ upstream, addons, store, auth, remote });
+  const subling = await openSubling(config.data, { log, tell: (notice, page) => socket.tell(notice, page) });
   const web = await openFolder(config.web);
   const pages = await openFolder(join(ROOT, "pages"));
   const { version } = JSON.parse(await readFile(join(ROOT, "package.json"), "utf8"));
@@ -117,6 +127,11 @@ export async function createApp(config, { log = console, resolve } = {}) {
       if (!answer) throw new HttpError(404, "Not found.");
       return send(response, 200, answer, renew);
     }
+    if (path.startsWith("/api/cast/")) {
+      const answer = await cast.route(request, method, path, method === "POST" ? await readJson(request, 4 * 1024 * 1024) : {}, session.id);
+      if (!answer) throw new HttpError(404, "Not found.");
+      return send(response, 200, answer, renew);
+    }
     switch (`${method} ${path}`) {
       case "GET /api/state":
         return send(response, 200, { rev: store.rev, items: store.all(), ticket: ticketFor(session), version, ffmpeg: media.hasFfmpeg }, renew);
@@ -142,6 +157,16 @@ export async function createApp(config, { log = console, resolve } = {}) {
       case "POST /api/media/end":
         await media.end(String((await readJson(request, 1024)).id), session.id);
         return send(response, 200, { ok: true });
+      case "POST /api/subling/load":
+        return send(response, 200, subling.load(await readJson(request, 4096)));
+      case "POST /api/subling/save":
+        return send(response, 200, await subling.save(await readJson(request, 64 * 1024 * 1024)));
+      case "POST /api/subling/frame":
+        return send(response, 200, await media.moments.frame(await readJson(request, 64 * 1024), session.id));
+      case "POST /api/subling/audio":
+        return send(response, 200, await media.moments.audio(await readJson(request, 64 * 1024), session.id));
+      case "POST /api/subling/lines":
+        return send(response, 200, await media.moments.lines(await readJson(request, 64 * 1024), session.id));
       case "GET /api/status":
         return send(response, 200, {
           version,
@@ -153,17 +178,20 @@ export async function createApp(config, { log = console, resolve } = {}) {
       case "POST /api/logout":
         await auth.logout(session.id);
         socket.drop(session.id);
+        await cast.endAll(session.id);
         await media.endAll(session.id);
         return send(response, 200, { ok: true }, { "set-cookie": sessionCookie(request, "") });
       case "POST /api/logout-all":
         await auth.logoutAll();
         socket.drop();
+        await cast.endAll();
         await media.endAll();
         return send(response, 200, { ok: true }, { "set-cookie": sessionCookie(request, "") });
       case "POST /api/password": {
         const { old, password } = await readJson(request, 8192);
         const token = await auth.changePassword(ip, old, password);
         socket.drop();
+        await cast.endAll();
         await media.endAll();
         return send(response, 200, { ok: true }, { "set-cookie": sessionCookie(request, token) });
       }
@@ -182,6 +210,12 @@ export async function createApp(config, { log = console, resolve } = {}) {
       throw new HttpError(400, "That address is not valid.");
     }
     if (path === "/health") return send(response, 200, { ok: true });
+    if (remote.matches(path)) return remote.handle(request, response, path, at < 0 ? "" : request.url.slice(at + 1));
+    if (path.startsWith("/cast/")) {
+      // A television has no password. It has a link to the one video it was asked to play.
+      if (!hostAllowed(request.headers.host, config.hosts)) throw new HttpError(421, "This server does not know that name.");
+      return cast.serve(request, response, path.slice(6), new URLSearchParams(at < 0 ? "" : request.url.slice(at + 1)));
+    }
     check(request);
     if (path.startsWith("/api/")) return api(request, response, path);
     if (request.method !== "GET" && request.method !== "HEAD") throw new HttpError(405, "Not allowed.");
@@ -197,6 +231,8 @@ export async function createApp(config, { log = console, resolve } = {}) {
     if (video) return media.handle(request, response, video[1], video[2], new URLSearchParams(at < 0 ? "" : request.url.slice(at + 1)), session.id);
     if (path === "/plugin-worker.js" && web.has(path)) return web.serve(request, response, path, { "content-security-policy": PLUGIN_POLICY });
     // The app shows some of its own files in a frame, so those may be framed, but only by the app.
+    if (/^\/subling\/.*\.html$/.test(path) && web.has(path))
+      return web.serve(request, response, path, { "x-frame-options": "SAMEORIGIN", "content-security-policy": SUBLING_POLICY });
     if (web.has(path) && path !== "/index.html") return web.serve(request, response, path, { "x-frame-options": "SAMEORIGIN" });
     // The app has its own addresses, so anything that does not look like a file opens the app.
     if (!web.has("/index.html")) throw new HttpError(503, "The web app is missing from this copy of Pier Server.");
@@ -209,7 +245,7 @@ export async function createApp(config, { log = console, resolve } = {}) {
 
   const server = http.createServer({ maxHeaderSize: 64 * 1024 }, (request, response) => {
     handle(request, response).catch((error) => {
-      const known = error instanceof HttpError || error instanceof AuthError || error instanceof MediaError;
+      const known = error instanceof HttpError || error instanceof AuthError || error instanceof MediaError || error instanceof CastError;
       if (!known && !response.destroyed) log.error(`${request.method} failed: ${error.code ?? error.name}`);
       if (response.headersSent) return response.destroy();
       if (response.destroyed) return;
@@ -244,17 +280,22 @@ export async function createApp(config, { log = console, resolve } = {}) {
     async listen() {
       server.listen(config.port, config.host);
       await once(server, "listening");
-      return server.address().port;
+      const { port } = server.address();
+      remote.listening(port);
+      return port;
     },
     async close() {
       updates.stop();
       socket.stop();
+      await remote.stop();
       server.close();
       server.closeAllConnections();
+      await cast.stop();
       await media.stop();
       upstream.close();
       addons.close();
       await store.settle();
+      await subling.settle();
       await auth.settle();
     },
   };

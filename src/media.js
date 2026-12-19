@@ -8,6 +8,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import { killAll, probe, segmentRun, works } from "./ffmpeg.js";
 import { makeFolder, remove } from "./files.js";
 import { cutsFrom, evenCuts, keyframeTimes } from "./keyframes.js";
+import { createMoments } from "./moments.js";
 import { isPlaylist, pieceFor, readPiece, rewritePlaylist } from "./playlist.js";
 import { createGate, createRelay, createSource } from "./relay.js";
 import { cleanRequestHeaders, cleanResponseHeaders, drain } from "./upstream.js";
@@ -71,6 +72,12 @@ export function readCues(text) {
   return cues;
 }
 
+const stamp = (seconds) => new Date(Math.max(0, Math.round(seconds * 1000))).toISOString().slice(11, 23);
+
+/** Cues as WebVTT. `head` is an extra line for the top. */
+export const writeCues = (cues, head = "") =>
+  `WEBVTT\n${head}\n${cues.map((cue) => `${stamp(cue.start)} --> ${stamp(cue.end)}\n${cue.text.replace(/-->/g, "->").replace(/\n{2,}/g, "\n")}\n\n`).join("")}`;
+
 /** What the browser told us it can play, as plain yes or no. */
 const readCaps = (caps) => ({
   hevc: caps?.hevc === true,
@@ -132,7 +139,12 @@ export async function createMedia({ config, upstream, addons = upstream, log = c
     return { bytes, size: first.status === 206 ? total : 0 };
   }
 
-  async function open({ url, headers, live, caps, force, addon, audio }, owner) {
+  /**
+   * `tv` is only given by the casting code, never by a browser: what the receiver plays
+   * ({ file, pieces }: caps for a whole file and for pieces, webm, height) and the chosen audio and
+   * subtitle track. A TV gets one stream with picture and sound together.
+   */
+  async function open({ url, headers, live, caps, force, addon, audio }, owner, tv = null) {
     const way = addon === true ? addons : upstream;
     const sourceOf = (address, named) => {
       if (typeof address !== "string" || address.length > 16_384) throw new MediaError("That is not a web address.", 400);
@@ -163,6 +175,7 @@ export async function createMedia({ config, upstream, addons = upstream, log = c
       wanted: 0,
       webm: kind === "mkv" && bytes.subarray(0, 64).includes("webm"),
       cues: [],
+      tv,
     };
     const answer = await decide(session, kind, { live: live === true, caps: readCaps(caps), force: force === "convert" });
     if (sessions.size >= MAX_SESSIONS) {
@@ -175,7 +188,7 @@ export async function createMedia({ config, upstream, addons = upstream, log = c
 
   async function decide(session, kind, { live, caps, force }) {
     const path = (name) => `/media/${session.id}/${name}`;
-    const { sound } = session;
+    const { sound, tv } = session;
     if (kind === "text") throw new MediaError("That address sent a web page, not a video.");
     if (sound && (!hasFfmpeg || !session.size || !sound.size))
       throw new MediaError(
@@ -215,9 +228,12 @@ export async function createMedia({ config, upstream, addons = upstream, log = c
     const streams = info.streams ?? [];
     const video = streams.find((s) => s.codec_type === "video" && !s.disposition?.attached_pic);
     const spoken = (sound ? (heard.streams ?? []) : streams).filter((s) => s.codec_type === "audio" && s.codec_name);
-    const audio = spoken.slice(0, MAX_AUDIO);
+    let audio = spoken.slice(0, MAX_AUDIO);
     const subs = streams.filter((s) => s.codec_type === "subtitle");
-    const text = subs.filter((s) => TEXT_SUBS.has(s.codec_name)).slice(0, MAX_SUBS);
+    let text = subs.filter((s) => TEXT_SUBS.has(s.codec_name)).slice(0, MAX_SUBS);
+    if (tv) text = text.filter((_, n) => n === tv.sub);
+    const words = text.length > 0 || Boolean(tv?.cues);
+    const fits = !tv || !((video?.height ?? 0) > tv.height);
     const duration = Number(info.format?.duration ?? 0);
     if (!video && !audio.length) {
       dropRoutes(session);
@@ -228,12 +244,13 @@ export async function createMedia({ config, upstream, addons = upstream, log = c
       !force &&
       !sound &&
       audio.length <= 1 &&
-      !text.length &&
+      !words &&
       audio.every((a) => ["aac", "mp3"].includes(a.codec_name)) &&
       (kind === "mp4" || (kind === "mp3" && !video && audio[0].codec_name === "mp3")) &&
-      (!video || (canCopy(video, caps) && (video.codec_name !== "hevc" || video.codec_tag_string === "hvc1")));
+      fits &&
+      (!video || (canCopy(video, tv?.file ?? caps) && (video.codec_name !== "hevc" || video.codec_tag_string === "hvc1")));
     const webm =
-      !force && !sound && session.webm && audio.length <= 1 && !text.length &&
+      !force && !sound && session.webm && fits && (tv?.webm ?? true) && audio.length <= 1 && !words &&
       ["vp8", "vp9", "av1"].includes(video?.codec_name) && audio.every((a) => ["opus", "vorbis"].includes(a.codec_name));
     if (simple || webm) {
       dropRoutes(session);
@@ -244,7 +261,8 @@ export async function createMedia({ config, upstream, addons = upstream, log = c
       throw new MediaError("The length of this video is unknown, so it can't be converted.");
     }
 
-    let copy = Boolean(video) && !force && canCopy(video, caps);
+    if (tv) audio = [audio[tv.audio] ?? audio.find((a) => a.disposition?.default === 1) ?? audio[0]].filter(Boolean);
+    let copy = Boolean(video) && !force && fits && canCopy(video, tv?.pieces ?? caps);
     let cuts = null;
     if (copy && (kind === "mkv" || kind === "mp4")) {
       const times = await keyframeTimes(session.source.read, session.size, kind);
@@ -263,6 +281,7 @@ export async function createMedia({ config, upstream, addons = upstream, log = c
       subs: text.map((s) => ({ index: s.index })),
       cuts,
       gap: ENCODE_GAP,
+      joined: Boolean(tv && video),
     };
     session.audio = audio.map((a, n) => ({
       id: n,
@@ -272,7 +291,7 @@ export async function createMedia({ config, upstream, addons = upstream, log = c
       channels: a.channels ?? 2,
       default: a.disposition?.default === 1,
     }));
-    session.cues = text.map(() => ({ list: [], seen: new Set(), size: 0 }));
+    session.cues = tv?.cues ? [{ list: tv.cues, seen: new Set() }] : text.map(() => ({ list: [], seen: new Set(), size: 0 }));
     session.folder = join(temp, session.id);
     await makeFolder(session.folder);
     return {
@@ -353,7 +372,7 @@ export async function createMedia({ config, upstream, addons = upstream, log = c
     return run;
   }
 
-  const names = (plan) => [...(plan.video ? ["v"] : []), ...plan.audio.map((_, n) => `a${n}_`)];
+  const names = (plan) => plan.joined ? ["v"] : [...(plan.video ? ["v"] : []), ...plan.audio.map((_, n) => `a${n}_`)];
   const there = (path) => access(path).then(() => true, () => false);
 
   /** Marks a piece of every track as complete. A track that ended before the film has none. */
@@ -475,7 +494,7 @@ export async function createMedia({ config, upstream, addons = upstream, log = c
         run.subs[n] = state;
         const text = await readFile(path, "utf8");
         // ffmpeg ends the file without the blank line once it is finished.
-        for (const cue of readCues(run.stopped ? `${text}\n\n` : text)) {
+        for (const cue of readCues(run.stopped || session.tv ? `${text}\n\n` : text)) {
           const name = `${cue.start.toFixed(2)}|${cue.text}`;
           if (track.seen.has(name)) continue;
           track.seen.add(name);
@@ -502,6 +521,7 @@ export async function createMedia({ config, upstream, addons = upstream, log = c
     const lines = ["#EXTM3U", "#EXT-X-VERSION:6"];
     const { plan } = session;
     if (!plan.video) return playlist(session, "a0_");
+    if (plan.joined) return tvMaster(session);
     const main = Math.max(0, session.audio.findIndex((a) => a.default));
     const used = new Set();
     session.audio.forEach((a, n) => {
@@ -513,9 +533,56 @@ export async function createMedia({ config, upstream, addons = upstream, log = c
           `DEFAULT=${n === main ? "YES" : "NO"},AUTOSELECT=${n === main ? "YES" : "NO"},CHANNELS="${Math.min(a.channels, 6)}",URI="a${n}_.m3u8"`,
       );
     });
-    const rate = Math.max(500_000, Math.round((session.size * 8) / session.duration));
-    lines.push(`#EXT-X-STREAM-INF:BANDWIDTH=${rate}${session.audio.length ? ',AUDIO="audio"' : ""}`, "v.m3u8");
+    lines.push(`#EXT-X-STREAM-INF:BANDWIDTH=${rateOf(session)}${session.audio.length ? ',AUDIO="audio"' : ""}`, "v.m3u8");
     return `${lines.join("\n")}\n`;
+  }
+
+  const rateOf = (session) => Math.max(500_000, Math.round((session.size * 8) / session.duration));
+
+  function tvMaster(session) {
+    const subs = session.cues.length > 0;
+    return [
+      "#EXTM3U",
+      "#EXT-X-VERSION:6",
+      ...(subs ? ['#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="Subtitles",DEFAULT=YES,AUTOSELECT=YES,FORCED=NO,URI="s.m3u8"'] : []),
+      `#EXT-X-STREAM-INF:BANDWIDTH=${rateOf(session)}${subs ? ',SUBTITLES="subs"' : ""}`,
+      "v.m3u8",
+      "",
+    ].join("\n");
+  }
+
+  /** The subtitles of one piece. They are read while ffmpeg goes past them, so wait for that. */
+  async function subtitlePiece(session, n, signal) {
+    const { cuts } = session.plan;
+    if (n >= cuts.length) throw new MediaError("No such piece.", 404);
+    const past = () => session.ready.has(`v${n}`) || (session.run && n >= session.run.from && n < session.run.done);
+    if (!session.tv.cues) {
+      // The picture of the same moment is normally asked for too. Only when it isn't, make it here.
+      for (const ends = Date.now() + 3000; !past() && session.run && Date.now() < ends && !signal.aborted; ) await wait(100);
+      if (!past()) await piece(session, "v", n, signal);
+    }
+    await readSubs(session);
+    const ends = cuts[n + 1] ?? Infinity;
+    const cues = session.cues[0].list.filter((cue) => cue.start < ends && cue.end > cuts[n]).sort((a, b) => a.start - b.start);
+    return writeCues(cues, "X-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:00:00:00.000\n");
+  }
+
+  /** Everything from one piece on as a single stream, for televisions that can't read playlists. */
+  async function pour(session, request, response, n, signal) {
+    const [track] = names(session.plan);
+    if (n >= session.plan.cuts.length) throw new MediaError("No such piece.", 404);
+    const first = request.method === "HEAD" ? null : await piece(session, track, n, signal);
+    response.writeHead(200, headersFor("video/mpeg"));
+    if (request.method === "HEAD") return response.end();
+    for (let path = first; ; path = await piece(session, track, n, signal)) {
+      if (path && !response.write(await readFile(path))) {
+        // A paused television stops reading. That is not the same as nobody watching.
+        const alive = setInterval(() => (session.used = Date.now()), 20_000);
+        await once(response, "drain", { signal }).finally(() => clearInterval(alive));
+      }
+      n += 1;
+      if (n >= session.plan.cuts.length) return response.end();
+    }
   }
 
   function playlist(session, track) {
@@ -527,7 +594,7 @@ export async function createMedia({ config, upstream, addons = upstream, log = c
       `#EXT-X-TARGETDURATION:${Math.ceil(Math.max(...lengths))}`,
       "#EXT-X-MEDIA-SEQUENCE:0",
       "#EXT-X-PLAYLIST-TYPE:VOD",
-      ...lengths.flatMap((length, n) => [`#EXTINF:${length.toFixed(6)},`, `${track}${n}.ts`]),
+      ...lengths.flatMap((length, n) => [`#EXTINF:${length.toFixed(6)},`, `${track}${n}.${track === "s" ? "vtt" : "ts"}`]),
       "#EXT-X-ENDLIST",
       "",
     ].join("\n");
@@ -554,7 +621,7 @@ export async function createMedia({ config, upstream, addons = upstream, log = c
     return stop.signal;
   };
 
-  async function handle(request, response, id, rest, query, owner) {
+  async function handle(request, response, id, rest, query, owner, base = `/media/${id}/`) {
     const session = sessions.get(id);
     if (!session || session.owner !== owner) throw new MediaError("This video is no longer open.", 404);
     session.used = Date.now();
@@ -565,7 +632,7 @@ export async function createMedia({ config, upstream, addons = upstream, log = c
       return passOn(request, response, await session.source.open(range, signal), session.type);
     }
     if (rest === "live.ts") return passOn(request, response, await session.source.open(undefined, signal), "video/mp2t");
-    if (rest.startsWith("u/")) return piece_(session, request, response, rest, query, signal);
+    if (rest.startsWith("u/")) return piece_(session, request, response, rest, query, signal, base);
     if (!session.plan) throw new MediaError("Not found.", 404);
 
     if (rest === "master.m3u8") return text(response, "application/vnd.apple.mpegurl", master(session));
@@ -579,6 +646,13 @@ export async function createMedia({ config, upstream, addons = upstream, log = c
       response.writeHead(200, headersFor("video/mp2t", { "content-length": bytes.length }));
       return response.end(bytes);
     }
+    if (session.tv) {
+      if (rest === "s.m3u8" && session.cues.length) return text(response, "application/vnd.apple.mpegurl", playlist(session, "s"));
+      const words = /^s(\d{1,6})\.vtt$/.exec(rest);
+      if (words && session.cues.length) return text(response, "text/vtt; charset=utf-8", await subtitlePiece(session, Number(words[1]), signal));
+      const whole = /^from(\d{1,6})\.ts$/.exec(rest);
+      if (whole) return pour(session, request, response, Number(whole[1]), signal);
+    }
     const subs = /^subs\/(\d{1,3})$/.exec(rest);
     if (subs && session.cues[Number(subs[1])]) {
       await readSubs(session);
@@ -590,7 +664,7 @@ export async function createMedia({ config, upstream, addons = upstream, log = c
   }
 
   /** One address out of a playlist. */
-  async function piece_(session, request, response, rest, query, signal) {
+  async function piece_(session, request, response, rest, query, signal, base) {
     const [, signature, packed] = rest.split("/");
     const url = signature && packed ? readPiece(session.secret, signature, packed) : null;
     if (!url) throw new MediaError("Not found.", 404);
@@ -614,7 +688,7 @@ export async function createMedia({ config, upstream, addons = upstream, log = c
       if (isPlaylist(start.subarray(0, 64).toString("utf8")) || (start.length < 8 && !done)) {
         const rest_ = { stream: { [Symbol.asyncIterator]: () => iterator }, close: answer.close };
         const body = Buffer.concat([start, await drain(rest_, 16 * 1024 * 1024)]).toString("utf8");
-        const link = (address) => `/media/${session.id}/${pieceFor(session.secret, address)}`;
+        const link = (address) => `${base}${pieceFor(session.secret, address)}`;
         return text(response, "application/vnd.apple.mpegurl", rewritePlaylist(body, answer.url, link));
       }
       response.writeHead(200, headersFor("application/octet-stream"));
@@ -648,10 +722,38 @@ export async function createMedia({ config, upstream, addons = upstream, log = c
   }, 60_000);
   sweeper.unref();
 
+  const moments = createMoments({
+    ffmpeg: hasFfmpeg ? config.ffmpeg : null,
+    relay,
+    fail: (message, status) => new MediaError(message, status),
+    find: (url, owner) =>
+      [...sessions.values()].filter((s) => s.owner === owner && s.source.url === url).sort((a, b) => b.used - a.used)[0],
+    cuesOf: async (session, track) => {
+      if (!session.cues[track]) return [];
+      await readSubs(session);
+      return session.cues[track].list;
+    },
+  });
+
   return {
     hasFfmpeg,
+    moments,
     open,
     handle,
+    /** The piece a time falls in, for a stream that has to begin there. */
+    pieceAt(id, at) {
+      const { cuts } = sessions.get(id).plan;
+      const n = Math.max(0, cuts.findLastIndex((cut) => cut <= at + 0.05));
+      return { n, start: cuts[n] };
+    },
+    /** The type of a file that is handed on as it is. */
+    typeOf: (id) => sessions.get(id)?.type,
+    /** A cast goes on while the TV is paused. */
+    touch(id) {
+      const session = sessions.get(id);
+      if (session) session.used = Date.now();
+      return Boolean(session);
+    },
     renew({ id, headers }, owner) {
       const session = sessions.get(String(id));
       if (!session || session.owner !== owner) throw new MediaError("This video is no longer open.", 404);

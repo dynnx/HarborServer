@@ -73,6 +73,33 @@ export function probe(command, address) {
   });
 }
 
+/** What ffmpeg writes for one moment of a file, as bytes. Empty when it found nothing there. */
+export function grab(command, address, { before, after }, { time, space }) {
+  return new Promise((resolve, reject) => {
+    const child = start(
+      command,
+      ["-hide_banner", "-nostdin", "-v", "error", ...SAFE_INPUT, "-seek_timestamp", "1", ...before, "-i", address, ...after, "pipe:1"],
+      { stdio: ["ignore", "pipe", "ignore"] },
+    );
+    const chunks = [];
+    let size = 0;
+    const timer = setTimeout(() => child.kill("SIGKILL"), time);
+    child.stdout.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > space) child.kill("SIGKILL");
+      else chunks.push(chunk);
+    });
+    child.once("error", (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.once("close", (code) => {
+      clearTimeout(timer);
+      resolve(code === 0 ? Buffer.concat(chunks) : Buffer.alloc(0));
+    });
+  });
+}
+
 function encoderArgs(encoder, gap) {
   const keys = ["-force_key_frames", `expr:gte(t,n_forced*${gap})`];
   const limit = ["-maxrate", "12M", "-bufsize", "24M"];
@@ -130,9 +157,12 @@ export function segmentRun({ command, address, sound, folder, plan, from, to, en
     else {
       args.push("-vf", "scale=w=-2:h='min(1080,ih)',format=yuv420p", ...encoderArgs(encoder, plan.gap));
     }
+    // A TV gets picture and sound in one piece.
+    if (plan.joined)
+      for (const track of plan.audio) args.push("-map", `${track.input ?? 0}:${track.index}`, "-c:a", "aac", "-ac", "2", "-b:a", "192k");
     args.push(...split(from === 0 ? (plan.video.first ?? 0) : start_), "v%d.ts");
   }
-  plan.audio.forEach((track, n) => {
+  if (!plan.joined) plan.audio.forEach((track, n) => {
     const channels = Math.min(track.channels || 2, 6);
     args.push("-map", `${track.input ?? 0}:${track.index}`, "-c:a", "aac", "-ac", String(channels));
     args.push("-b:a", channels > 2 ? "384k" : "192k", ...split(start_), `a${n}_%d.ts`);

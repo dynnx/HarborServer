@@ -2,6 +2,7 @@
 // slowed down by the browser's limit of six connections, and news about data that changed elsewhere.
 //
 // Page -> server: text {t:"cancel",id} | binary [length of header][header JSON][body]
+// The messages that start with "remote" are explained in remote.js.
 // Server -> page: text {t:"head"|"end"|"error"|"change"|"rev"...} | binary [id][bytes]
 import { WebSocketServer } from "ws";
 import { cleanResponseHeaders } from "./upstream.js";
@@ -23,7 +24,7 @@ function termsOf({ addon }) {
 }
 
 /** `addons` is the way out for add-ons: like `upstream`, but never into the home network. */
-export function createSocket({ upstream, addons, store, auth }) {
+export function createSocket({ upstream, addons, store, auth, remote }) {
   const server = new WebSocketServer({ noServer: true, maxPayload: 34 * 1024 * 1024, perMessageDeflate: false });
   const clients = new Set();
 
@@ -113,6 +114,7 @@ export function createSocket({ upstream, addons, store, auth }) {
         if (!binary) {
           const message = JSON.parse(data.toString("utf8"));
           if (message.t === "cancel") jobs.get(message.id)?.stop.abort();
+          else if (typeof message.t === "string" && message.t.startsWith("remote")) remote.hear(client, message);
           return;
         }
         const length = data.readUInt32BE(0);
@@ -131,6 +133,7 @@ export function createSocket({ upstream, addons, store, auth }) {
     ws.on("error", () => {});
     ws.on("close", () => {
       clients.delete(client);
+      remote.leave(client);
       for (const job of jobs.values()) job.stop.abort();
       queue.length = 0;
     });
@@ -149,6 +152,11 @@ export function createSocket({ upstream, addons, store, auth }) {
   return {
     upgrade(request, socket, head, session, page) {
       server.handleUpgrade(request, socket, head, (ws) => connect(ws, session, page));
+    },
+    /** A short notice to every open page except the one that caused it. */
+    tell(notice, page) {
+      const text = JSON.stringify(notice);
+      for (const client of clients) if (client.page !== page) client.ws.send(text, () => {});
     },
     /** Closes the pages of one session, or of all. */
     drop(session) {

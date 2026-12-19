@@ -46,6 +46,9 @@ No Docker? See [Without Docker](#without-docker). It takes two installs and a do
 - **The whole Pier app in a browser.** Movies, shows, anime, manga, books, sports and live TV, from the add-ons and sources you choose. Nothing to install on the other devices.
 - **One home for your setup.** Profiles, library, watch history, add-ons and keys (TorBox, Real-Debrid, TMDB and so on) live on the server. Sign in from a new browser and everything is already there.
 - **Videos that just play.** When a browser can't play a video's format, the server changes it on the fly with ffmpeg. Seeking still works. A graphics card can do the heavy lifting.
+- **Cast to a TV.** Chromecast, Google TV, Roku, DLNA TVs and other Pier apps, from any browser. Your server does the casting. [How it works](#cast-to-a-tv).
+- **Subling.** Learn a language from the subtitles: click a word for its meaning and keep it as a card. Type Subling in the search box of Settings to turn it on or off.
+- **Your iPhone as the remote.** [How it works](#use-an-iphone-as-the-remote).
 - **Watch Together.** Start a room and send friends the code. It also works with Pier for Mac.
 - **Your own libraries.** Komga, Kavita, OPDS feeds and Audiobookshelf work like they do in the app.
 - **Plugins.** Nuvio, Seanime, Sora and Luna, Mangayomi, Aidoku, LNReader and Grayjay, each in its own closed box.
@@ -79,7 +82,7 @@ flowchart LR
     S -- "only public addresses" --> I
 ```
 
-The server gives each browser the Pier app and keeps everything you set up. The app's calls to add-ons and services go through the server, which only opens public internet addresses, never another device in your home, unless you [allow it](#use-your-own-library-servers).
+The server gives each browser the Pier app and keeps everything you set up. The app's calls to add-ons and services go through the server, which only opens public internet addresses, never another device in your home, unless you [allow it](#use-your-own-library-servers). TVs you [cast to](#cast-to-a-tv) are the only exception, and add-ons can't use it.
 
 ## Install
 
@@ -232,6 +235,28 @@ docker compose logs harbor
 
 **Without Docker:** stop Pier, run `npm run reset-password` in the folder, and start it again.
 
+## Cast to a TV
+
+Play something and press the cast button. The list shows the Chromecasts, Google TVs, Rokus, DLNA TVs and other Pier apps your server can find. While the TV plays, the browser is the remote: pause, skip, volume, stop, or carry on in the browser from the same spot.
+
+Open Pier by your server's home address, like `http://192.168.1.20:8787`. A TV can't open `localhost`.
+
+**Nothing in the list?** Type the TV's address (it is in the TV's network settings) and press Add. Pier remembers it.
+
+- **Docker on Windows or Mac** can't search your home network, so add TVs by their address.
+- **Docker on Linux** can search when it uses the network of the computer itself. Put this in `docker-compose.override.yml` and start Pier again. Pier then uses port 8787, and `HARBOR_HOST_PORT` no longer does anything:
+
+  ```yaml
+  services:
+    harbor:
+      network_mode: host
+      ports: !reset []
+  ```
+
+The TV gets a secret link to that one video. It stops working when you stop casting, sign out or change the password.
+
+A few limits: Chromecast, Google TV and Roku can't play some live channels, DLNA TVs can't show the subtitles inside a file (subtitles from a site work on many of them), and a Roku may first ask you to allow control by mobile apps.
+
 ## Use your own library servers
 
 Komga, Kavita, OPDS feeds and Audiobookshelf work here like they do in the app. If one runs in your home, Pier won't open it until you say so: add its address and port to `HARBOR_ALLOW_HOSTS`, with commas between several, and start Pier again. Pier shows you the exact text to add when you connect the server.
@@ -258,6 +283,16 @@ These can't work:
 - Torrents a plugin finds, unless you use a debrid service
 - Sites that first check whether you are a person, and sites you have to sign in to
 
+## Use an iPhone as the remote
+
+1. In the browser, open Settings, Remotes and turn on "Use an iPhone as the remote".
+2. In Pier on the iPhone, open TV remote, choose "Add by address" and type the address the browser shows, like `192.168.1.5:8787`. You can also scan the code there with the iPhone's camera.
+3. Type the four digits the browser shows.
+
+Without Docker the iPhone lists this server by itself. Docker keeps that inside, so there the address is needed once.
+
+The iPhone controls the page you used last, and that page has to stay open. It works on your own Wi-Fi only, over plain http. A browser needs one click in the page before it may play sound, so it can ask you to click once.
+
 ## What's different from the app
 
 A browser can't do everything the app can. These are left out:
@@ -265,7 +300,7 @@ A browser can't do everything the app can. These are left out:
 - Torrents without a debrid service, and saving videos for offline use
 - Music and Games
 - The app's own voices for reading eBooks aloud. Your device's voices read them instead
-- Casting, phone remotes and linking with Pier on a TV
+- Linking with Pier on a TV
 - Upscaling and other picture effects of the app's own player
 - Themes that run their own code (other themes work)
 
@@ -284,8 +319,11 @@ All of these are optional. Docker reads them from a file called `.env` next to `
 | `HARBOR_HOSTS` | Your own domain, if you open Pier with one |
 | `HARBOR_TRUST_PROXY` | `1` when a web server with HTTPS is in front. Leave it out otherwise |
 | `HARBOR_MAX_STREAMS` | How many videos may be changed at the same time |
+| `HARBOR_NAME` | What an iPhone calls this server in its list |
+| `HARBOR_ANNOUNCE` | `0` stops iPhones from finding this server by themselves. `1` turns it on in Docker, where it only works with host networking |
 | `HARBOR_PORT` | The port, if not 8787. Not for Docker: use `HARBOR_HOST_PORT` |
 | `HARBOR_HOST_PORT` | With Docker, the port on your server, if not 8787 |
+| `HARBOR_CAST_DISCOVERY` | `0` stops the search for TVs. Adding one by its address still works |
 | `HARBOR_UPDATE_CHECK` | `0` stops the checks for new versions |
 | `HARBOR_UPDATE_TOKEN` | A read-only GitHub token, only for update checks on a private copy of this repository |
 | `HARBOR_DATA` | Where the data folder is. Not for Docker |
