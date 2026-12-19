@@ -1,10 +1,10 @@
-// Tells you when a newer Harbor Server is out on GitHub, on the Public or the Beta channel.
+// Tells you when a newer Pier Server is out on GitHub, on the Public or the Beta channel.
 // Docker can't swap itself out from inside, so installing is left to scripts/self-update.*, which
 // asks this file (through update-cli.js) whether to go ahead.
 import { join } from "node:path";
 import { readIfThere, writeSafe } from "./files.js";
 
-export const REPO = "dynnx/HarborServer";
+export const REPO = "dynnx/pier-server";
 export const CHANNELS = ["public", "beta"];
 const EVERY = 6 * 60 * 60 * 1000;
 const NOTES_MAX = 20_000;
@@ -70,11 +70,11 @@ export function pickRelease(releases, channel) {
 function explain(status, hasToken) {
   if (status === 404)
     return hasToken
-      ? "GitHub says the token can't see dynnx/HarborServer. Give it read access to that repository (Contents: Read)."
-      : "dynnx/HarborServer is private, so its releases can't be seen yet. Set HARBOR_UPDATE_TOKEN (a read-only GitHub token), or wait until the repository is public.";
+      ? "GitHub says the token can't see dynnx/pier-server. Give it read access to that repository (Contents: Read)."
+      : "dynnx/pier-server is private, so its releases can't be seen yet. Set HARBOR_UPDATE_TOKEN (a read-only GitHub token), or wait until the repository is public.";
   if (status === 401) return "GitHub did not accept HARBOR_UPDATE_TOKEN. It may have expired.";
-  if (status === 403 || status === 429) return "GitHub asked Harbor to wait (too many checks). It tries again later.";
-  return `GitHub answered ${status}. Harbor tries again later.`;
+  if (status === 403 || status === 429) return "GitHub asked Pier to wait (too many checks). It tries again later.";
+  return `GitHub answered ${status}. Pier tries again later.`;
 }
 
 /** Asks GitHub for the releases. Answers { releases } or { error }. */
@@ -94,7 +94,7 @@ export async function fetchReleases({ fetch = globalThis.fetch, token = "", repo
   } catch {
     // Same answer as below.
   }
-  return { error: "GitHub sent something Harbor did not understand." };
+  return { error: "GitHub sent something Pier did not understand." };
 }
 
 const clean = (saved) => {

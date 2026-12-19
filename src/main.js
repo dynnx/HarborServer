@@ -16,7 +16,7 @@ if (process.argv[2] === "reset-password") {
 const app = await createApp(config);
 const port = await app.listen();
 
-console.log(`\nHarbor Server ${app.version} is running.\n`);
+console.log(`\nPier Server ${app.version} is running.\n`);
 console.log(`  On this computer:  http://localhost:${port}`);
 // In Docker these would be addresses nobody else can open.
 if (!process.env.HARBOR_IN_CONTAINER)

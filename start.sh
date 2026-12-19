@@ -1,5 +1,5 @@
 #!/bin/sh
-# Starts Harbor Server on Linux and Mac. Press Ctrl+C to stop it.
+# Starts Pier Server on Linux and Mac. Press Ctrl+C to stop it.
 set -e
 cd "$(dirname "$0")"
 if ! command -v node >/dev/null; then

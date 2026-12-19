@@ -12,7 +12,7 @@ async function post(path, body) {
 }
 
 async function show() {
-  // The cookie is not sent when a link on another site opens Harbor, so ask once more from here.
+  // The cookie is not sent when a link on another site opens Pier, so ask once more from here.
   const { state } = await fetch("/api/session").then((r) => r.json());
   if (state === "in") return location.replace("/");
   const form = $(state === "setup" ? "setup" : "login");

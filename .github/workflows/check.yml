@@ -20,7 +20,7 @@ jobs:
         run: |
           docker compose up -d --wait --wait-timeout 90
           docker compose logs harbor | grep "Setup code"
-          curl -fsS http://localhost:8787/login | grep -i harbor
+          curl -fsS http://localhost:8787/login | grep -i pier
           docker compose restart
           docker compose up -d --wait --wait-timeout 90
       - if: failure()

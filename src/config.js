@@ -34,7 +34,7 @@ export function readConfig(env = process.env) {
     ffmpeg: env.HARBOR_FFMPEG || "ffmpeg",
     ffprobe: env.HARBOR_FFPROBE || "ffprobe",
     encoder,
-    /** Read-only GitHub token, only needed while dynnx/HarborServer is private. Never logged. */
+    /** Read-only GitHub token, only needed while dynnx/pier-server is private. Never logged. */
     updateToken: (env.HARBOR_UPDATE_TOKEN || "").trim(),
     maxStreams: whole(env.HARBOR_MAX_STREAMS, Math.max(2, Math.ceil(availableParallelism() / 4)), 1, 64),
   };

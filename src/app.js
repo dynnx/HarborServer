@@ -22,6 +22,7 @@ const OPEN_PAGES = new Map([
   ["/pages.css", "/pages.css"],
   ["/login.js", "/login.js"],
   ["/icon.png", "/icon.png"],
+  ["/tab.png", "/tab.png"],
 ]);
 const OWN_PAGES = new Map([
   ["/server", "/server.html"],
@@ -95,7 +96,7 @@ export async function createApp(config, { log = console, resolve } = {}) {
       return send(response, 200, { state });
     }
     // Another site can't add this header without asking first, and it is never told yes.
-    if (request.headers["x-harbor"] !== "1") throw new HttpError(403, "That request did not come from Harbor.");
+    if (request.headers["x-harbor"] !== "1") throw new HttpError(403, "That request did not come from Pier.");
     if (path === "/api/setup" && method === "POST") {
       const { code, password } = await readJson(request, 8192);
       return send(response, 200, { ok: true }, { "set-cookie": sessionCookie(request, await auth.setup(ip, code, password)) });
@@ -198,7 +199,7 @@ export async function createApp(config, { log = console, resolve } = {}) {
     // The app shows some of its own files in a frame, so those may be framed, but only by the app.
     if (web.has(path) && path !== "/index.html") return web.serve(request, response, path, { "x-frame-options": "SAMEORIGIN" });
     // The app has its own addresses, so anything that does not look like a file opens the app.
-    if (!web.has("/index.html")) throw new HttpError(503, "The web app is missing from this copy of Harbor Server.");
+    if (!web.has("/index.html")) throw new HttpError(503, "The web app is missing from this copy of Pier Server.");
     if (/\.\w{1,8}$/.test(path) && path !== "/index.html") throw new HttpError(404, "Not found.");
     return web.serve(request, response, "/index.html", {
       "content-security-policy": policy,

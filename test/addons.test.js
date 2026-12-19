@@ -130,7 +130,7 @@ test("an add-on keeps its own cookies, and they stay with the site they are for"
     ["one.example", "/end", undefined, "Bearer mine"],
   ]);
   const ours = cookie.split("=")[1];
-  assert.ok(!JSON.stringify(seen).includes(ours), "the Harbor session went nowhere");
+  assert.ok(!JSON.stringify(seen).includes(ours), "the Pier session went nowhere");
 });
 
 test("the advice to allow an address is not given for add-ons", () => {

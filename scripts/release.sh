@@ -1,8 +1,8 @@
 #!/bin/sh
-# Makes a Harbor Server release on GitHub. Servers on the Beta channel get betas, all get public ones.
+# Makes a Pier Server release on GitHub. Servers on the Beta channel get betas, all get public ones.
 #
-#   scripts/release.sh beta   [version] [--dry-run]   pre-release vX.Y.Z-beta.N
-#   scripts/release.sh public [version] [--dry-run]   normal release vX.Y.Z, marked latest
+#   scripts/release.sh beta   [version] [--notes-file=FILE] [--dry-run]   pre-release vX.Y.Z-beta.N
+#   scripts/release.sh public [version] [--notes-file=FILE] [--dry-run]   normal release vX.Y.Z, marked latest
 #
 # Without a version: beta goes 1.2.0 -> 1.3.0-beta.1 -> 1.3.0-beta.2, public goes 1.3.0-beta.2 -> 1.3.0
 # and 1.3.0 -> 1.3.1. The asset is the source tarball GitHub makes for the tag; servers download it
@@ -13,11 +13,12 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-channel="" version="" dry=""
+channel="" version="" dry="" notes_file=""
 for arg in "$@"; do
   case $arg in
     beta|public) channel=$arg ;;
     --dry-run) dry=1 ;;
+    --notes-file=*) notes_file=${arg#*=} ;;
     -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     [0-9]*) version=$arg ;;
     *) echo "Unknown: $arg (try --help)" >&2; exit 2 ;;
@@ -53,7 +54,7 @@ if git rev-parse -q --verify "refs/tags/$tag" >/dev/null || git ls-remote --exit
   exit 1
 fi
 
-echo "Harbor Server $current -> $version ($channel, tag $tag)$( [ -n "$dry" ] && echo ', dry run')"
+echo "Pier Server $current -> $version ($channel, tag $tag)$( [ -n "$dry" ] && echo ', dry run')"
 
 step "The working copy has to be clean, so only the version change goes into the release commit"
 if [ -n "$(git status --porcelain)" ]; then
@@ -72,18 +73,19 @@ else
   npm test
 fi
 
-step "Commit and push the version change"
+step "Commit the version change and push its tag"
 run git add package.json package-lock.json
-run git commit -m "Harbor Server $version"
-run git push origin "$branch"
+git diff --cached --quiet || run git commit -m "Pier Server $version"
+run git tag -a "$tag" -m "Pier Server $version"
+run git push origin "$tag"
 
-step "Make the GitHub release"
-notes="Harbor Server $version. Servers update with scripts/self-update.sh (or .ps1), or by themselves with the scheduled update task."
-if [ "$channel" = beta ]; then
-  run gh release create "$tag" --repo dynnx/HarborServer --target "$branch" --title "Harbor Server $version (beta)" --notes "$notes" --generate-notes --prerelease
-else
-  run gh release create "$tag" --repo dynnx/HarborServer --target "$branch" --title "Harbor Server $version" --notes "$notes" --generate-notes --latest
-fi
+step "Make the GitHub release, then push main, so its links never point at a missing release"
+notes="Pier Server $version. Servers update with scripts/self-update.sh (or .ps1), or by themselves with the scheduled update task."
+set -- --repo dynnx/pier-server --verify-tag
+if [ -n "$notes_file" ]; then set -- "$@" --notes-file "$notes_file"; else set -- "$@" --notes "$notes" --generate-notes; fi
+if [ "$channel" = beta ]; then set -- "$@" --title "Pier Server $version (beta)" --prerelease; else set -- "$@" --title "Pier Server $version" --latest; fi
+run gh release create "$tag" "$@"
+run git push origin HEAD:refs/heads/main
 
 step "Done"
 echo "  Servers on the $channel channel see $version at their next check (every 6 hours, or Check now)."

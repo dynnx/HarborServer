@@ -9,7 +9,7 @@ import { folder, serve } from "./help.js";
 const quiet = { log() {}, warn() {}, error() {} };
 const TOKEN = "github_pat_secret_value_123";
 
-const release = (tag, extra = {}) => ({ tag_name: tag, prerelease: tag.includes("-"), draft: false, body: `notes ${tag}`, html_url: `https://github.com/dynnx/HarborServer/releases/tag/${tag}`, ...extra });
+const release = (tag, extra = {}) => ({ tag_name: tag, prerelease: tag.includes("-"), draft: false, body: `notes ${tag}`, html_url: `https://github.com/dynnx/pier-server/releases/tag/${tag}`, ...extra });
 const FEED = [release("v1.3.1-beta.1"), release("v1.3.0"), release("v1.3.0-beta.2"), release("v1.4.0", { draft: true }), release("nightly"), release("v2.0.0-rc.1", { prerelease: true })];
 
 /** A pretend GitHub that remembers what it was asked. */
@@ -60,7 +60,7 @@ test("public sees only releases, beta sees the newest of both", () => {
 test("GitHub is asked the way the spec says, with the token only when there is one", async () => {
   const plain = github();
   await fetchReleases({ fetch: plain.fetch });
-  assert.equal(plain.calls[0].url, "https://api.github.com/repos/dynnx/HarborServer/releases?per_page=20");
+  assert.equal(plain.calls[0].url, "https://api.github.com/repos/dynnx/pier-server/releases?per_page=20");
   assert.equal(plain.calls[0].headers["user-agent"], "Harbor");
   assert.equal(plain.calls[0].headers.accept, "application/vnd.github+json");
   assert.equal(plain.calls[0].headers.authorization, undefined);

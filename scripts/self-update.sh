@@ -1,20 +1,20 @@
 #!/bin/sh
-# Updates Harbor Server from its GitHub releases. Run it on the server, from the Harbor Server folder.
+# Updates Pier Server from its GitHub releases. Run it on the server, from the Pier Server folder.
 #
 #   scripts/self-update.sh                  install the newest version on your channel
-#   scripts/self-update.sh --auto           for cron: install only when Harbor says so (see README)
+#   scripts/self-update.sh --auto           for cron: install only when Pier says so (see README)
 #   scripts/self-update.sh --channel beta   use this channel this time (public or beta)
 #   scripts/self-update.sh --version 1.2.3  install exactly this version (also to go back to one)
 #   scripts/self-update.sh --rollback       put back the copy from before the last update
 #   scripts/self-update.sh --dry-run        say what would happen and change nothing
 #   scripts/self-update.sh --force          also run in a git checkout (it overwrites changed files)
 #
-# The channel, "install by itself" and the Install button live in Harbor, on the Harbor Server page.
+# The channel, "install by itself" and the Install button live in Pier, on the Pier Server page.
 # Your data, .env and docker-compose.override.yml are never touched. The folder from before is kept
 # next to this one as <folder>.previous, and the Docker image as harbor-server:previous.
 set -eu
 
-REPO=dynnx/HarborServer
+REPO=dynnx/pier-server
 SERVICE=harbor
 IMAGE=${HARBOR_IMAGE:-harbor-server}
 
@@ -73,7 +73,7 @@ run() {
 }
 
 cd "$dir"
-[ -f package.json ] && [ -f src/update-cli.js ] || die "Run this from the Harbor Server folder (scripts/self-update.sh)."
+[ -f package.json ] && [ -f src/update-cli.js ] || die "Run this from the Pier Server folder (scripts/self-update.sh)."
 version_of() { sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "$1/package.json" | head -n 1; }
 current=$(version_of "$dir")
 
@@ -117,7 +117,7 @@ restore() {
       run docker compose up -d --build
     fi
   else
-    say "Start Harbor Server again (start.sh or start.cmd)."
+    say "Start Pier Server again (start.sh or start.cmd)."
   fi
 }
 
@@ -140,7 +140,7 @@ if [ -n "$rollback" ]; then
   exit 0
 fi
 
-# Ask Harbor what to install: inside the container with Docker, so it sees the saved channel.
+# Ask Pier what to install: inside the container with Docker, so it sees the saved channel.
 set -- status
 [ -n "$channel" ] && set -- "$@" --channel "$channel"
 [ -n "$version" ] && set -- "$@" --version "$version"
@@ -151,30 +151,30 @@ elif [ -n "$docker" ]; then
 elif command -v node >/dev/null 2>&1; then
   answer=$(HARBOR_UPDATE_TOKEN=$token node src/update-cli.js "$@" 2>&1 || true)
 else
-  die "Neither Docker nor Node.js was found, so Harbor can't be asked about updates."
+  die "Neither Docker nor Node.js was found, so Pier can't be asked about updates."
 fi
 field() { printf '%s\n' "$answer" | sed -n "s/^HARBOR_$1=//p" | head -n 1; }
 error=$(field ERROR)
 [ -z "$error" ] || die "No update: $error"
-[ -n "$(field CURRENT)" ] || die "Harbor did not answer: $answer"
+[ -n "$(field CURRENT)" ] || die "Pier did not answer: $answer"
 tag=$(field TAG)
 latest=$(field LATEST)
 if [ -n "$auto" ]; then go=$(field INSTALL); else go=$(field AVAILABLE); fi
 if [ "$go" != 1 ]; then
   if [ "$(field AVAILABLE)" = 1 ]; then
-    say "$latest is out ($(field CHANNEL)), but installing by itself is off. Press Install on the Harbor Server page, or run this without --auto."
+    say "$latest is out ($(field CHANNEL)), but installing by itself is off. Press Install on the Pier Server page, or run this without --auto."
   else
-    say "Harbor Server $current is up to date ($(field CHANNEL))."
+    say "Pier Server $current is up to date ($(field CHANNEL))."
   fi
   exit 0
 fi
-printf '%s\n' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$' || die "Harbor named a release that does not look right: $tag"
+printf '%s\n' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$' || die "Pier named a release that does not look right: $tag"
 
 if [ -d .git ] && [ -z "$force" ]; then
   die "This folder is a git checkout. Use git pull instead, or add --force to overwrite it."
 fi
 
-say "Updating Harbor Server $current to $latest."
+say "Updating Pier Server $current to $latest."
 take_lock
 command -v curl >/dev/null 2>&1 || die "curl is missing. Install it and try again."
 command -v tar >/dev/null 2>&1 || die "tar is missing. Install it and try again."
@@ -195,7 +195,7 @@ else
     die "The download failed.$( [ -z "$token" ] && echo ' While the repository is private, set HARBOR_UPDATE_TOKEN in .env.')"
   tar -xzf "$work/release.tar.gz" -C "$work/new" || die "The download is damaged."
   new=$(find "$work/new" -mindepth 1 -maxdepth 1 -type d | head -n 1)
-  [ -n "$new" ] && [ -f "$new/package.json" ] && [ -d "$new/src" ] || die "The download is not Harbor Server."
+  [ -n "$new" ] && [ -f "$new/package.json" ] && [ -d "$new/src" ] || die "The download is not Pier Server."
   got=$(version_of "$new")
   [ "$got" = "$latest" ] || die "The download is version $got, not $latest. Nothing was changed."
 fi
@@ -253,6 +253,6 @@ if [ -n "$docker" ]; then
   fi
 else
   run npm ci --omit=dev --ignore-scripts --no-fund --no-audit
-  say "Stop Harbor Server and start it again (start.sh or start.cmd) to use $latest."
+  say "Stop Pier Server and start it again (start.sh or start.cmd) to use $latest."
 fi
-say "Harbor Server is now $latest."
+say "Pier Server is now $latest."

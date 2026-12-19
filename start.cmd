@@ -1,8 +1,8 @@
 @echo off
-rem Starts Harbor Server on Windows. Close this window to stop it.
+rem Starts Pier Server on Windows. Close this window to stop it.
 setlocal
 cd /d "%~dp0"
-title Harbor Server
+title Pier Server
 
 where node >nul 2>nul
 if errorlevel 1 (
@@ -35,5 +35,5 @@ if not exist "node_modules\ws" (
 
 node src\main.js
 echo.
-echo Harbor Server has stopped.
+echo Pier Server has stopped.
 pause

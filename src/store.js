@@ -133,7 +133,7 @@ export async function openStore(data, { now = Date.now, log = console } = {}) {
     if (old && old.value === value) return { ok: true, rev: old.rev };
     if (!old && value === null) return { ok: true, rev: 0 };
     const grown = total + size(name, value) - (old ? size(name, old.value) : 0);
-    if (grown > MAX_TOTAL || (!old && items.size >= MAX_NAMES)) throw new LimitError("The server's storage for Harbor is full.");
+    if (grown > MAX_TOTAL || (!old && items.size >= MAX_NAMES)) throw new LimitError("The server's storage for Pier is full.");
     total = grown;
     rev += 1;
     const mine = rev;

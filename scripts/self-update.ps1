@@ -1,15 +1,15 @@
 <#
-Updates Harbor Server from its GitHub releases, on Windows. Run it from the Harbor Server folder:
+Updates Pier Server from its GitHub releases, on Windows. Run it from the Pier Server folder:
 
   powershell -ExecutionPolicy Bypass -File scripts\self-update.ps1                 newest version on your channel
-  powershell -ExecutionPolicy Bypass -File scripts\self-update.ps1 -Auto           for Task Scheduler: only when Harbor says so
+  powershell -ExecutionPolicy Bypass -File scripts\self-update.ps1 -Auto           for Task Scheduler: only when Pier says so
   powershell -ExecutionPolicy Bypass -File scripts\self-update.ps1 -Channel beta   use this channel this time
   powershell -ExecutionPolicy Bypass -File scripts\self-update.ps1 -Version 1.2.3  exactly this version (also to go back)
   powershell -ExecutionPolicy Bypass -File scripts\self-update.ps1 -Rollback       put back the copy from before the last update
   powershell -ExecutionPolicy Bypass -File scripts\self-update.ps1 -DryRun         say what would happen and change nothing
   powershell -ExecutionPolicy Bypass -File scripts\self-update.ps1 -Force          also run in a git checkout
 
-The channel, "install by itself" and the Install button live in Harbor, on the Harbor Server page.
+The channel, "install by itself" and the Install button live in Pier, on the Pier Server page.
 Your data, .env and docker-compose.override.yml are never touched. The folder from before is kept
 next to this one as <folder>.previous, and the Docker image as harbor-server:previous.
 #>
@@ -22,7 +22,7 @@ param(
   [string]$Version = ''
 )
 $ErrorActionPreference = 'Stop'
-$Repo = 'dynnx/HarborServer'
+$Repo = 'dynnx/pier-server'
 $Service = 'harbor'
 $Image = if ($env:HARBOR_IMAGE) { $env:HARBOR_IMAGE } else { 'harbor-server' }
 $Keep = @('.env', 'data', 'node_modules', 'docker-compose.override.yml', '.git', '.update-lock', 'update.log', '.harbor-previous-version')
@@ -84,7 +84,7 @@ function Get-PackageVersion($folder) {
   return ''
 }
 
-if (-not (Test-Path 'package.json') -or -not (Test-Path 'src\update-cli.js')) { Stop-Update 'Run this from the Harbor Server folder (scripts\self-update.ps1).' }
+if (-not (Test-Path 'package.json') -or -not (Test-Path 'src\update-cli.js')) { Stop-Update 'Run this from the Pier Server folder (scripts\self-update.ps1).' }
 $Current = Get-PackageVersion $Dir
 
 # The token can come from the environment or from .env, like Docker reads it. It is never printed.
@@ -123,7 +123,7 @@ function Restore($failed) {
       Run 'docker' @('compose', 'up', '-d', '--build') | Out-Null
     }
   } else {
-    Say 'Start Harbor Server again (start.cmd).'
+    Say 'Start Pier Server again (start.cmd).'
   }
 }
 
@@ -142,7 +142,7 @@ try {
     exit 0
   }
 
-  # Ask Harbor what to install: inside the container with Docker, so it sees the saved channel.
+  # Ask Pier what to install: inside the container with Docker, so it sees the saved channel.
   $ask = @('src/update-cli.js', 'status')
   if ($Channel) { $ask += @('--channel', $Channel) }
   if ($Version) { $ask += @('--version', $Version) }
@@ -154,25 +154,25 @@ try {
     $env:HARBOR_UPDATE_TOKEN = $Token
     $answer = Invoke-Program 'node' $ask
   } else {
-    Stop-Update "Neither Docker nor Node.js was found, so Harbor can't be asked about updates."
+    Stop-Update "Neither Docker nor Node.js was found, so Pier can't be asked about updates."
   }
   $fields = @{}
   foreach ($line in $answer.Lines) { if ($line -match '^HARBOR_([A-Z]+)=(.*)$') { $fields[$Matches[1]] = $Matches[2] } }
   if ($fields['ERROR']) { Stop-Update "No update: $($fields['ERROR'])" }
-  if (-not $fields['CURRENT']) { Stop-Update "Harbor did not answer: $($answer.Lines -join ' ')" }
+  if (-not $fields['CURRENT']) { Stop-Update "Pier did not answer: $($answer.Lines -join ' ')" }
   $Tag = $fields['TAG']
   $Latest = $fields['LATEST']
   $go = if ($Auto) { $fields['INSTALL'] } else { $fields['AVAILABLE'] }
   if ($go -ne '1') {
-    if ($fields['AVAILABLE'] -eq '1') { Say "$Latest is out ($($fields['CHANNEL'])), but installing by itself is off. Press Install on the Harbor Server page, or run this without -Auto." }
-    else { Say "Harbor Server $Current is up to date ($($fields['CHANNEL']))." }
+    if ($fields['AVAILABLE'] -eq '1') { Say "$Latest is out ($($fields['CHANNEL'])), but installing by itself is off. Press Install on the Pier Server page, or run this without -Auto." }
+    else { Say "Pier Server $Current is up to date ($($fields['CHANNEL']))." }
     Finish
     exit 0
   }
-  if ($Tag -notmatch $TagPattern) { Stop-Update "Harbor named a release that does not look right: $Tag" }
+  if ($Tag -notmatch $TagPattern) { Stop-Update "Pier named a release that does not look right: $Tag" }
   if ((Test-Path '.git') -and -not $Force) { Stop-Update 'This folder is a git checkout. Use git pull instead, or add -Force to overwrite it.' }
 
-  Say "Updating Harbor Server $Current to $Latest."
+  Say "Updating Pier Server $Current to $Latest."
   Lock-Update
   if (-not (Get-Command tar -ErrorAction SilentlyContinue)) { Stop-Update 'tar.exe is missing (it comes with Windows 10 and newer).' }
   $script:Work = Join-Path ([IO.Path]::GetTempPath()) ("harbor-update-" + [Guid]::NewGuid().ToString('N'))
@@ -195,7 +195,7 @@ try {
     }
     if ((Invoke-Program 'tar' @('-xzf', $file, '-C', (Join-Path $Work 'new'))).Code -ne 0) { Stop-Update 'The download is damaged.' }
     $New = (Get-ChildItem -Directory (Join-Path $Work 'new') | Select-Object -First 1).FullName
-    if (-not $New -or -not (Test-Path (Join-Path $New 'package.json')) -or -not (Test-Path (Join-Path $New 'src'))) { Stop-Update 'The download is not Harbor Server.' }
+    if (-not $New -or -not (Test-Path (Join-Path $New 'package.json')) -or -not (Test-Path (Join-Path $New 'src'))) { Stop-Update 'The download is not Pier Server.' }
     $got = Get-PackageVersion $New
     if ($got -ne $Latest) { Stop-Update "The download is version $got, not $Latest. Nothing was changed." }
   }
@@ -234,7 +234,7 @@ try {
     if (-not (Run 'docker' @('compose', 'up', '-d', '--build'))) {
       Say 'The build failed.'
       Restore $New
-      Stop-Update 'Harbor Server was put back.'
+      Stop-Update 'Pier Server was put back.'
     }
     if ($DryRun) { Finish; exit 0 }
     # Wait until the container says it is healthy (its check runs every 30 seconds).
@@ -249,13 +249,13 @@ try {
     if ($state -ne 'healthy') {
       Say "$Latest did not start ($state)."
       Restore $New
-      Stop-Update 'Harbor Server was put back.'
+      Stop-Update 'Pier Server was put back.'
     }
   } else {
     Run 'npm' @('ci', '--omit=dev', '--ignore-scripts', '--no-fund', '--no-audit') | Out-Null
-    Say "Stop Harbor Server and start it again (start.cmd) to use $Latest."
+    Say "Stop Pier Server and start it again (start.cmd) to use $Latest."
   }
-  Say "Harbor Server is now $Latest."
+  Say "Pier Server is now $Latest."
   Finish
   exit 0
 } catch {

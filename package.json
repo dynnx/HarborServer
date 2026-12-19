@@ -3,7 +3,7 @@
   "version": "1.3.2",
   "private": true,
   "license": "MIT",
-  "description": "Harbor in your browser, from your own server.",
+  "description": "Pier in your browser, from your own server.",
   "type": "module",
   "engines": {
     "node": ">=22.12"

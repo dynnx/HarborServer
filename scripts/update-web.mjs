@@ -1,5 +1,5 @@
-// Puts a fresh build of the Harbor web app into web/. For whoever has the Harbor app's code:
-//   npm run update-web -- <folder of the Harbor app>
+// Puts a fresh build of the Pier web app into web/. For whoever has the Pier app's code:
+//   npm run update-web -- <folder of the Pier app>
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -9,7 +9,7 @@ import { notices } from "./notices.mjs";
 const root = resolve(import.meta.dirname, "..");
 const app = resolve(process.argv[2] ?? "");
 if (!process.argv[2] || !existsSync(join(app, "src/lib/server/boot.ts"))) {
-  console.error("Give the folder of the Harbor app, for example: npm run update-web -- ../Harbor");
+  console.error("Give the folder of the Pier app, for example: npm run update-web -- ../pier-mac");
   process.exit(1);
 }
 
@@ -51,7 +51,7 @@ renameSync(fresh, join(root, "web"));
 chmodSync(join(root, "web"), 0o755);
 writeFileSync(
   join(root, "THIRD-PARTY-NOTICES.txt"),
-  `Harbor Server and the web app inside it use the work of others. Their licences are below.
+  `Pier Server and the web app inside it use the work of others. Their licences are below.
 More notices (fonts, data and artwork) are in the app under Settings, Licenses.
 ffmpeg is a separate program with its own licence (https://ffmpeg.org/legal.html).
 

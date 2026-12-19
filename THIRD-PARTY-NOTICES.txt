@@ -1,4 +1,4 @@
-Harbor Server and the web app inside it use the work of others. Their licences are below.
+Pier Server and the web app inside it use the work of others. Their licences are below.
 More notices (fonts, data and artwork) are in the app under Settings, Licenses.
 ffmpeg is a separate program with its own licence (https://ffmpeg.org/legal.html).
 

@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="pages/icon.png" width="110" alt="Harbor icon">
+<img src="docs/images/icon.png" width="110" alt="Pier icon">
 
-# Harbor Server
+# Pier Server
 
-**Harbor in any browser, running on your own computer.**
+**Pier in any browser, running on your own computer.**
 
-Set it up once on a computer that stays on. Then every laptop, tablet and TV browser in the house gets the whole Harbor app, with your profiles, library, add-ons and keys already there.
+Set it up once on a computer that stays on. Then every laptop, tablet and TV browser in the house gets the whole Pier app, with your profiles, library, add-ons and keys already there.
 
 [**Quick start**](#quick-start) · [**What you get**](#what-you-get) · [**Install**](#install) · [**Keep it private**](#keep-it-private) · [**Settings**](#settings)
 
@@ -15,52 +15,52 @@ Set it up once on a computer that stays on. Then every laptop, tablet and TV bro
 [![Docker](https://img.shields.io/badge/docker-ready-2496ED?logo=docker&logoColor=white)](#with-docker)
 [![Windows, Mac, Linux](https://img.shields.io/badge/runs%20on-Windows%20%C2%B7%20Mac%20%C2%B7%20Linux-555)](#install)
 
-<img src="docs/images/anime.jpg" width="90%" alt="The Anime page of Harbor in a browser">
+<img src="docs/images/anime.jpg" width="90%" alt="The Anime page of Pier in a browser">
 
 <img src="docs/images/movies.jpg" width="44%" alt="Movies"> <img src="docs/images/home.jpg" width="44%" alt="Home">
 
 </div>
 
 > [!NOTE]
-> This is an unofficial server version of [Harbor](https://github.com/HarborCommunity/Harbor). Please report problems with it [here](https://github.com/dynnx/HarborServer/issues), not there.
+> Pier is based on [Harbor](https://github.com/HarborCommunity/Harbor) by HarborCommunity (MIT license). It is not the official Harbor. Please report problems with Pier Server [here](https://github.com/dynnx/pier-server/issues), not there.
 
 ## Quick start
 
 With [Docker](https://www.docker.com/products/docker-desktop/) installed:
 
 ```bash
-git clone https://github.com/dynnx/HarborServer
-cd HarborServer
+git clone https://github.com/dynnx/pier-server
+cd pier-server
 docker compose up -d
 docker compose logs harbor
 ```
 
-The last command prints a **setup code**. Open <http://localhost:8787>, type the code and choose a password. That's it.
+Pier was called Harbor before, so the container and the settings still have the old name. The last command prints a **setup code**. Open <http://localhost:8787>, type the code and choose a password. That's it.
 
 No Docker? See [Without Docker](#without-docker). It takes two installs and a double click.
 
 ## What you get
 
-- **The whole Harbor app in a browser.** Movies, shows, anime, manga, books, sports and live TV, from the add-ons and sources you choose. Nothing to install on the other devices.
+- **The whole Pier app in a browser.** Movies, shows, anime, manga, books, sports and live TV, from the add-ons and sources you choose. Nothing to install on the other devices.
 - **One home for your setup.** Profiles, library, watch history, add-ons and keys (TorBox, Real-Debrid, TMDB and so on) live on the server. Sign in from a new browser and everything is already there.
 - **Videos that just play.** When a browser can't play a video's format, the server changes it on the fly with ffmpeg. Seeking still works. A graphics card can do the heavy lifting.
-- **Watch Together.** Start a room and send friends the code. It also works with Harbor Plus on a Mac.
+- **Watch Together.** Start a room and send friends the code. It also works with Pier for Mac.
 - **Your own libraries.** Komga, Kavita, OPDS feeds and Audiobookshelf work like they do in the app.
 - **Plugins.** Nuvio, Seanime, Sora and Luna, Mangayomi, Aidoku, LNReader and Grayjay, each in its own closed box.
 - **Safe by default.** A password on every page, keys encrypted on disk, a read-only Docker container with no extra rights, and a guard that keeps add-ons away from the other devices in your home.
 - **Updates itself.** It tells you when a new version is out, and a small script installs it, keeps the old one, and goes back if something breaks. Pick Public or Beta.
 - **Small.** Plain JavaScript and one package. It runs happily on an old laptop or a NAS.
 
-### The Harbor apps
+### The Pier apps
 
 | Device | App | Get it |
 | --- | --- | --- |
-| Any browser, from your own computer | **Harbor Server** (you are here) | [Install](#install) |
-| Mac | [Harbor Plus for Mac](https://github.com/dynnx/HarborMac) | [Install](https://github.com/dynnx/HarborMac#install) |
-| iPhone, iPad | [Harbor for iPhone and iPad](https://github.com/dynnx/Harbor-iOS) | [Install](https://github.com/dynnx/Harbor-iOS#install) |
-| Apple TV | [Harbor for Apple TV](https://github.com/dynnx/HarborTV) | [Install](https://github.com/dynnx/HarborTV#install) |
-| Google TV, Android TV | [Harbor for Google TV](https://github.com/dynnx/HarborGoogleTV) | [Install](https://github.com/dynnx/HarborGoogleTV#install) |
-| Windows, Linux | [Harbor](https://github.com/HarborCommunity/Harbor), the original | [Releases](https://github.com/HarborCommunity/Harbor/releases) |
+| Any browser, from your own computer | **Pier Server** (you are here) | [Install](#install) |
+| Mac | [Pier for Mac](https://github.com/dynnx/pier-mac) | [Install](https://github.com/dynnx/pier-mac#install) |
+| iPhone, iPad | [Pier for iPhone and iPad](https://github.com/dynnx/pier-ios) | [Install](https://github.com/dynnx/pier-ios#install) |
+| Apple TV | [Pier for Apple TV](https://github.com/dynnx/pier-apple-tv) | [Install](https://github.com/dynnx/pier-apple-tv#install) |
+| Google TV, Android TV | [Pier for Google TV](https://github.com/dynnx/pier-google-tv) | [Install](https://github.com/dynnx/pier-google-tv#install) |
+| Windows, Linux | [Harbor](https://github.com/HarborCommunity/Harbor), the original app | [Releases](https://github.com/HarborCommunity/Harbor/releases) |
 
 ## How it works
 
@@ -70,14 +70,14 @@ flowchart LR
         B1["Laptop browser"]
         B2["TV browser"]
         B3["Tablet browser"]
-        S["Harbor Server<br/>sign-in · saved data · ffmpeg"]
+        S["Pier Server<br/>sign-in · saved data · ffmpeg"]
     end
     I["Add-ons, debrid,<br/>TMDB, AniList…"]
     B1 & B2 & B3 -- "password, then the app" --> S
     S -- "only public addresses" --> I
 ```
 
-The server gives each browser the Harbor app and keeps everything you set up. The app's calls to add-ons and services go through the server, which only opens public internet addresses, never another device in your home, unless you [allow it](#use-your-own-library-servers).
+The server gives each browser the Pier app and keeps everything you set up. The app's calls to add-ons and services go through the server, which only opens public internet addresses, never another device in your home, unless you [allow it](#use-your-own-library-servers).
 
 ## Install
 
@@ -91,7 +91,7 @@ The server gives each browser the Harbor app and keeps everything you set up. Th
 Works the same on Windows, Mac and Linux.
 
 1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and start it.
-2. Get Harbor Server: press **Code > Download ZIP** on this page and unpack it, or run `git clone https://github.com/dynnx/HarborServer`.
+2. Get Pier Server: press **Code > Download ZIP** on this page and unpack it, or run `git clone https://github.com/dynnx/pier-server`.
 3. Open a terminal in that folder and run:
 
    ```bash
@@ -101,7 +101,7 @@ Works the same on Windows, Mac and Linux.
 
 4. The second command shows a **setup code**. Open <http://localhost:8787>, type the code and choose a password.
 
-Docker starts Harbor again by itself after a restart.
+Docker starts Pier again by itself after a restart.
 
 ### Without Docker
 
@@ -115,11 +115,11 @@ Docker starts Harbor again by itself after a restart.
    winget install Gyan.FFmpeg
    ```
 
-2. Get Harbor Server: **Code > Download ZIP** on this page, or `git clone https://github.com/dynnx/HarborServer`.
+2. Get Pier Server: **Code > Download ZIP** on this page, or `git clone https://github.com/dynnx/pier-server`.
 3. Open `start.cmd` in the folder. If Windows asks about the network, allow **private networks**.
 4. The window shows a **setup code**. Open <http://localhost:8787>, type the code and choose a password.
 
-Harbor runs while that window is open. To start it when you sign in to Windows, press <kbd>Win</kbd> + <kbd>R</kbd>, type `shell:startup`, and put a shortcut to `start.cmd` in the folder that opens.
+Pier runs while that window is open. To start it when you sign in to Windows, press <kbd>Win</kbd> + <kbd>R</kbd>, type `shell:startup`, and put a shortcut to `start.cmd` in the folder that opens.
 
 </details>
 
@@ -129,8 +129,8 @@ Harbor runs while that window is open. To start it when you sign in to Windows, 
 Install [Node.js](https://nodejs.org) 24 and ffmpeg (`brew install ffmpeg` or `sudo apt install ffmpeg`), then:
 
 ```bash
-git clone https://github.com/dynnx/HarborServer
-cd HarborServer
+git clone https://github.com/dynnx/pier-server
+cd pier-server
 ./start.sh
 ```
 
@@ -142,20 +142,20 @@ The window shows a **setup code**. Open <http://localhost:8787>, type the code a
 
 Use the server's address instead of `localhost` (and your port, if you changed it), for example `http://192.168.1.20:8787`.
 
-- **Without Docker,** the window shows the address when Harbor starts.
+- **Without Docker,** the window shows the address when Pier starts.
 - **With Docker,** run `ipconfig` on Windows or `hostname -I` on Linux to find it.
 
-Harbor is made for big screens. It works on a phone too, best held sideways.
+Pier is made for big screens. It works on a phone too, best held sideways.
 
 ## Keep it private
 
 > [!CAUTION]
 > **Do not open this port to the internet.** Over plain `http`, anyone on the way can read your password, and your debrid keys sit behind it.
 
-- **Away from home:** use [Tailscale](https://tailscale.com). Install it on the server and on your other devices, and only they can reach Harbor. Run `tailscale serve 8787` on the server for a safe `https` address too.
+- **Away from home:** use [Tailscale](https://tailscale.com). Install it on the server and on your other devices, and only they can reach Pier. Run `tailscale serve 8787` on the server for a safe `https` address too.
 - **Your own domain:** put a web server with HTTPS in front (Caddy, for example). Set `HARBOR_HOSTS` to your domain and `HARBOR_TRUST_PROXY` to `1`.
 
-You can change the password, or sign out every browser, at `/server` on your Harbor address. Settings in Harbor has a link to it.
+You can change the password, or sign out every browser, at `/server` on your Pier address. Settings in Pier has a link to it.
 
 <p align="center">
   <img src="docs/images/sign-in.png" width="42%" alt="The sign-in page">&nbsp;&nbsp;<img src="docs/images/server-page.png" width="30%" alt="The /server page: status, updates, password and sign out">
@@ -163,24 +163,24 @@ You can change the password, or sign out every browser, at `/server` on your Har
 
 ## Update
 
-Harbor Server looks for a new version on GitHub when it starts and every 6 hours. Open `/server` on your Harbor address (Settings in Harbor has a link) to see it, press **Check now**, and pick a channel:
+Pier Server looks for a new version on GitHub when it starts and every 6 hours. Open `/server` on your Pier address (Settings in Pier has a link) to see it, press **Check now**, and pick a channel:
 
 - **Public** (the default): only normal releases
 - **Beta**: test versions too, whichever is newest. Most new things come to Beta first
 
 ### Install an update
 
-Docker can't replace itself from inside, so a small script does it on the server, from the Harbor Server folder:
+Docker can't replace itself from inside, so a small script does it on the server, from the Pier Server folder:
 
 - **Windows:** `powershell -ExecutionPolicy Bypass -File scripts\self-update.ps1`
 - **Linux or Mac:** `scripts/self-update.sh`
 
-It downloads the new version, keeps the old folder next to it (`HarborServer.previous`) and the old Docker image as `harbor-server:previous`, copies the new files in, and runs `docker compose up -d --build`. Your data, `.env` and `docker-compose.override.yml` stay.
+It downloads the new version, keeps the old folder next to it (`pier-server.previous`) and the old Docker image as `harbor-server:previous`, copies the new files in, and runs `docker compose up -d --build`. Your data, `.env` and `docker-compose.override.yml` stay.
 
 > [!TIP]
 > If the new version does not start, the script goes back to the old one by itself. To go back by hand, add `-Rollback` (Windows) or `--rollback`. `-DryRun` / `--dry-run` shows what it would do and changes nothing.
 
-Without Docker it does the same and runs `npm ci`; then stop Harbor and start it again.
+Without Docker it does the same and runs `npm ci`; then stop Pier and start it again.
 
 **Installed with `git clone`?** The script leaves a git folder alone. Run `git pull`, then `docker compose up -d --build` (Docker) or `npm ci --omit=dev` and a restart (without Docker).
 
@@ -191,24 +191,24 @@ Run the script every hour with `-Auto` / `--auto`. It only installs when **Insta
 - **Windows** (Task Scheduler, as the user that runs Docker Desktop):
 
   ```powershell
-  schtasks /Create /TN "Harbor Server update" /SC HOURLY /TR "powershell -NoProfile -ExecutionPolicy Bypass -File C:\path\to\HarborServer\scripts\self-update.ps1 -Auto"
+  schtasks /Create /TN "Pier Server update" /SC HOURLY /TR "powershell -NoProfile -ExecutionPolicy Bypass -File C:\path\to\pier-server\scripts\self-update.ps1 -Auto"
   ```
 
 - **Linux or Mac** (`crontab -e`):
 
   ```
-  17 * * * * cd /path/to/HarborServer && scripts/self-update.sh --auto
+  17 * * * * cd /path/to/pier-server && scripts/self-update.sh --auto
   ```
 
 Updates replace `docker-compose.yml`. If you changed it, put your changes in `.env` (`HARBOR_HOST_PORT` for another port) or in `docker-compose.override.yml` instead. The old file is kept as `docker-compose.yml.before-update` when it changed.
 
 ## Back up
 
-Everything is in one folder: `data` without Docker, or the `harbor-data` volume with Docker. Stop Harbor and copy all of it. To copy it out of Docker:
+Everything is in one folder: `data` without Docker, or the `harbor-data` volume with Docker. Stop Pier and copy all of it. To copy it out of Docker:
 
 ```bash
 docker compose stop
-docker compose cp harbor:/data ./harbor-backup
+docker compose cp harbor:/data ./pier-backup
 docker compose start
 ```
 
@@ -228,11 +228,11 @@ docker compose up -d
 docker compose logs harbor
 ```
 
-**Without Docker:** stop Harbor, run `npm run reset-password` in the folder, and start it again.
+**Without Docker:** stop Pier, run `npm run reset-password` in the folder, and start it again.
 
 ## Use your own library servers
 
-Komga, Kavita, OPDS feeds and Audiobookshelf work here like they do in the app. If one runs in your home, Harbor won't open it until you say so: add its address and port to `HARBOR_ALLOW_HOSTS`, with commas between several, and start Harbor again. Harbor shows you the exact text to add when you connect the server.
+Komga, Kavita, OPDS feeds and Audiobookshelf work here like they do in the app. If one runs in your home, Pier won't open it until you say so: add its address and port to `HARBOR_ALLOW_HOSTS`, with commas between several, and start Pier again. Pier shows you the exact text to add when you connect the server.
 
 For example, with Komga and Audiobookshelf on the computer 192.168.1.20:
 
@@ -242,11 +242,11 @@ HARBOR_ALLOW_HOSTS=192.168.1.20:25600,192.168.1.20:13378
 
 With Docker, put that line in a file called `.env` next to `docker-compose.yml` and run `docker compose up -d`. In Docker, `localhost` means the container itself, so use the computer's own address.
 
-List only servers you trust: everything Harbor opens can reach the addresses in this list.
+List only servers you trust: everything Pier opens can reach the addresses in this list.
 
 ## Plugins
 
-Plugins work here like they do in the app: Nuvio, Seanime, Sora and Luna, Mangayomi, Aidoku, LNReader and Grayjay. Add them in **Settings > Plugins**. Harbor comes with none, and asks before it adds one from a new address.
+Plugins work here like they do in the app: Nuvio, Seanime, Sora and Luna, Mangayomi, Aidoku, LNReader and Grayjay. Add them in **Settings > Plugins**. Pier comes with none, and asks before it adds one from a new address.
 
 Plugin code runs in a closed box in your browser. Its calls go through your server, which only opens public addresses for it, never one in your home.
 
@@ -263,7 +263,7 @@ A browser can't do everything the app can. These are left out:
 - Torrents without a debrid service, and saving videos for offline use
 - Music and Games
 - The app's own voices for reading eBooks aloud. Your device's voices read them instead
-- Casting, phone remotes and linking with Harbor on a TV
+- Casting, phone remotes and linking with Pier on a TV
 - Upscaling and other picture effects of the app's own player
 - Themes that run their own code (other themes work)
 
@@ -278,8 +278,8 @@ All of these are optional. Docker reads them from a file called `.env` next to `
 | Name | What it does |
 | --- | --- |
 | `HARBOR_PASSWORD` | Sets the password, so there is no setup code |
-| `HARBOR_ALLOW_HOSTS` | Addresses in your home that Harbor may call, for add-ons and libraries you run yourself: `192.168.1.5:7000, nas.local`. All others in your home are blocked |
-| `HARBOR_HOSTS` | Your own domain, if you open Harbor with one |
+| `HARBOR_ALLOW_HOSTS` | Addresses in your home that Pier may call, for add-ons and libraries you run yourself: `192.168.1.5:7000, nas.local`. All others in your home are blocked |
+| `HARBOR_HOSTS` | Your own domain, if you open Pier with one |
 | `HARBOR_TRUST_PROXY` | `1` when a web server with HTTPS is in front. Leave it out otherwise |
 | `HARBOR_MAX_STREAMS` | How many videos may be changed at the same time |
 | `HARBOR_PORT` | The port, if not 8787. Not for Docker: use `HARBOR_HOST_PORT` |
@@ -288,14 +288,14 @@ All of these are optional. Docker reads them from a file called `.env` next to `
 | `HARBOR_UPDATE_TOKEN` | A read-only GitHub token, only for update checks on a private copy of this repository |
 | `HARBOR_DATA` | Where the data folder is. Not for Docker |
 | `HARBOR_ENCODER` | `h264_nvenc` (NVIDIA), `h264_qsv` (Intel), `h264_amf` (AMD) or `h264_videotoolbox` (Mac). Not for Docker |
-| `HARBOR_FFMPEG`, `HARBOR_FFPROBE` | Where these programs are, if Harbor can't find them |
+| `HARBOR_FFMPEG`, `HARBOR_FFPROBE` | Where these programs are, if Pier can't find them |
 
 ## Questions
 
 <details>
 <summary><b>Does it host or come with any movies or shows?</b></summary>
 
-No. Harbor hosts no media and comes with no content add-ons. You add the sources you want. Use it with media you have the right to watch.
+No. Pier hosts no media and comes with no content add-ons. You add the sources you want. Use it with media you have the right to watch.
 
 </details>
 
@@ -309,21 +309,21 @@ Anything that stays on: an old laptop, a mini PC, a NAS that runs Docker. Most v
 <details>
 <summary><b>Can my whole family use it?</b></summary>
 
-Yes. Everyone signs in with the same server password, then picks their own Harbor profile, each with its own library and history.
+Yes. Everyone signs in with the same server password, then picks their own Pier profile, each with its own library and history.
 
 </details>
 
 <details>
 <summary><b>Is my data sent anywhere?</b></summary>
 
-It stays on your server. The only outside calls are the ones Harbor makes for you, to the add-ons and services you set up.
+It stays on your server. The only outside calls are the ones Pier makes for you, to the add-ons and services you set up.
 
 </details>
 
 <details>
 <summary><b>Where's the official Harbor?</b></summary>
 
-At [HarborCommunity/Harbor](https://github.com/HarborCommunity/Harbor). Harbor Server serves a build of that app, with the changes it needs to run in a browser.
+At [HarborCommunity/Harbor](https://github.com/HarborCommunity/Harbor). Pier is based on it. Pier Server serves a build of Pier, with the changes it needs to run in a browser.
 
 </details>
 
@@ -335,7 +335,7 @@ The server is plain JavaScript (Node 22.12 or newer) with one package, `ws`.
 | --- | --- |
 | `src` | The server: sign-in, saved data, address guard, add-on relay, socket proxy, update checks and the ffmpeg video pieces |
 | `pages` | The sign-in and `/server` pages |
-| `web` | The built Harbor app that browsers get |
+| `web` | The built Pier app that browsers get |
 | `scripts` | `self-update.sh` / `.ps1` install updates, `release.sh` makes a release, `update-web.mjs` builds `web` again, `notices.mjs` collects the licences |
 | `test` | Tests for all of the above |
 
@@ -343,14 +343,14 @@ The server is plain JavaScript (Node 22.12 or newer) with one package, `ws`.
 npm ci
 npm test                                       # the video tests need ffmpeg
 npm start                                      # http://localhost:8787
-npm run update-web -- <folder of the Harbor app>
+npm run update-web -- <folder of the Pier app>
 scripts/release.sh beta --dry-run              # what a beta release would do
 ```
 
-The **Check** workflow in GitHub Actions builds the Docker image and starts Harbor on Linux and Windows the way this README says. Start it from **Actions > Check > Run workflow**.
+The **Check** workflow in GitHub Actions builds the Docker image and starts Pier on Linux and Windows the way this README says. Start it from **Actions > Check > Run workflow**.
 
 ## Credits and licence
 
-[MIT](LICENSE). Harbor is made by [HarborCommunity](https://github.com/HarborCommunity/Harbor) and its contributors; this is an unofficial server version of their work. The licences of everything inside are in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+[MIT](LICENSE). Harbor, which Pier is based on, is made by [HarborCommunity](https://github.com/HarborCommunity/Harbor) and its contributors. The licences of everything inside are in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 
-Harbor hosts no media and comes with no content add-ons. It is not affiliated with Stremio.
+Pier hosts no media and comes with no content add-ons. It is not affiliated with Stremio.
